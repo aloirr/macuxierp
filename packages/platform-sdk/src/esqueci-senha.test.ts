@@ -136,11 +136,17 @@ describe('RN-CORE-13: e-mail da senha temporária', () => {
       ].join('\n'),
     );
     expect(e.html).toContain('<title>Sua senha temporária do Macuxi ERP</title>');
-    // o recorte das duas linhas do código tem de achar o modelo do design: se o design mudar, este teste avisa
-    expect(MODELO_HTML_SENHA_TEMPORARIA).toContain('{{codigo_empresa}}');
+    // ACH-3B-09: bloco legado {{codigo_empresa}} removido em definitivo do modelo fonte; fonte do sistema, peso 600, caixa branca e <wbr>
+    expect(MODELO_HTML_SENHA_TEMPORARIA).not.toContain('{{codigo_empresa}}');
+    expect(MODELO_HTML_SENHA_TEMPORARIA).not.toContain('Código da empresa');
+    expect(MODELO_HTML_SENHA_TEMPORARIA).not.toMatch(/Archivo|IBM Plex/i);
+    expect(MODELO_HTML_SENHA_TEMPORARIA).toContain('system-ui');
+    expect(MODELO_HTML_SENHA_TEMPORARIA).toContain('font-weight:600;letter-spacing:2px');
+    expect(MODELO_HTML_SENHA_TEMPORARIA).toContain('Toque e segure para copiar');
+    expect(MODELO_HTML_SENHA_TEMPORARIA).toContain('mx-valor mx-campo');
     expect(e.html).not.toContain('Código da empresa');
     expect(e.html).not.toContain('MACUXI');
-    expect(e.html).toContain('>ana@exemplo.invalid</td>');
+    expect(e.html).toContain('>ana@<wbr>exemplo.invalid</td>');
     expect(e.html).toContain('>Tmp#2026ab</td>');
     expect(e.html).toContain(`href="${URL_MACUXI_ERP}/#email=ana%40exemplo.invalid"`);
     expect(e.html).not.toContain('Tmp#2026ab"');
@@ -158,7 +164,7 @@ describe('RN-CORE-13: e-mail da senha temporária', () => {
     for (const p of ['assunto', 'email', 'senha_temporaria', 'url_entrar']) expect(MODELO_HTML_SENHA_TEMPORARIA).toContain(`{{${p}}}`);
     expect(MODELO_HTML_SENHA_TEMPORARIA.startsWith('<!DOCTYPE html>')).toBe(true);
     const e = emailSenhaTemporaria({ ...base, email: 'a<b>&"\'@x.co', senha: 'x<y' });
-    expect(e.html).toContain('a&lt;b&gt;&amp;&quot;&#39;@x.co');
+    expect(e.html).toContain('a&lt;b&gt;&amp;&quot;&#39;@<wbr>x.co');
     expect(e.html).toContain('x&lt;y');
     expect(e.html).not.toContain('a<b>');
     expect(e.texto).toContain('Senha temporária: x<y'); // texto puro, sem escape

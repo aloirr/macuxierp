@@ -28,11 +28,28 @@ describe('e-mails da equipe (T-0165, RN-CORE-56 a 58)', () => {
     expect(m.assunto).toBe('Boas-vindas ao Macuxi ERP');
     expect(m.texto.split('\n')[0]).toBe('Boas-vindas ao Macuxi ERP');
     expect(m.texto).toContain('Seu acesso está pronto. Use a senha temporária abaixo para entrar.');
-    expect(m.html).toContain('a&lt;b&gt;@exemplo.com');
+    expect(m.html).toContain('a&lt;b&gt;@<wbr>exemplo.com');
     expect(m.html).not.toContain('a<b>@');
     expect(() => emailBoasVindas({ senha: ' ', email: EMAIL })).toThrow(RangeError);
     expect(() => emailBoasVindas({ senha: 'a\nb', email: EMAIL })).toThrow(RangeError);
     expect(() => emailSenhaTemporariaEquipe({ senha: SENHA, email: '' })).toThrow(RangeError);
+  });
+
+  it('ACH-3B-09: modelos HTML da equipe usam system-ui (zero Archivo/IBM Plex), peso 600, caixa branca da senha e dica para copiar', () => {
+    const eq = emailSenhaTemporariaEquipe({ senha: SENHA, email: EMAIL });
+    const bv = emailBoasVindas({ senha: SENHA, email: EMAIL });
+    const alt = emailEmailAlterado({ quando: new Date('2026-12-01T12:30:00Z') });
+    for (const h of [eq.html, bv.html, alt.html]) {
+      expect(h).toContain('system-ui');
+      expect(h).not.toMatch(/Archivo|IBM Plex/i);
+      expect(h).not.toContain('Código da empresa');
+    }
+    for (const h of [eq.html, bv.html]) {
+      expect(h).toContain('mx-valor mx-campo');
+      expect(h).toContain('font-weight:600;letter-spacing:2px');
+      expect(h).toContain('Toque e segure para copiar');
+      expect(h).toContain('pessoa@<wbr>exemplo.com');
+    }
   });
 
   it('RN-CORE-56: o aviso ao e-mail antigo tem só a data e a hora de Manaus (UTC−4), sem e-mail, nome ou link', () => {
