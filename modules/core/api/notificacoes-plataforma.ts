@@ -4,10 +4,15 @@
  * `superadmin_id`, por isso nenhuma rota chama `auditar`). A API revalida com o domain antes de chamar o banco; a
  * mensagem de recusa nunca repete o texto digitado. Nenhuma rota loga título, texto nem link.
  */
-import { definirRotaPlataforma, erros, uuidDaRota, type AcaoPlataforma, type RotaPlataforma } from '@macuxierp/platform-sdk';
-import { NotificacaoPublicar, PublicacoesConsulta } from '../contracts';
+import { definirRotaPlataforma, erros, uuidDaRota, type AcaoPlataforma, type RotaPlataforma, type Transacao } from '@macuxierp/platform-sdk';
+import { NotificacaoPublicar, PublicacoesConsulta, type NotificacaoPublicacao } from '../contracts';
 import { avaliarPublicacao } from '../domain';
-import type { RepositorioPlataforma } from './plataforma';
+
+export interface RepositorioPlataformaNotificacoes {
+  publicarNotificacao(tx: Transacao, p: NotificacaoPublicar & { request_id: string }): Promise<number>;
+  listarNotificacoes(tx: Transacao, p: { cursor?: string; limite: number }): Promise<{ itens: NotificacaoPublicacao[]; proximo_cursor: string | null }>;
+  retirarNotificacao(tx: Transacao, p: { publicacao_id: string; request_id: string }): Promise<number>;
+}
 
 /**
  * Ações da Plataforma para o sino (`ACOES_PLATAFORMA`, só superadmin): `plataforma.notificacao.ver` e
@@ -17,7 +22,7 @@ import type { RepositorioPlataforma } from './plataforma';
 export const ACAO_PLATAFORMA_NOTIFICACAO_VER = 'plataforma.notificacao.ver' as unknown as AcaoPlataforma;
 export const ACAO_PLATAFORMA_NOTIFICACAO_PUBLICAR = 'plataforma.notificacao.publicar' as unknown as AcaoPlataforma;
 
-export function rotasPlataformaNotificacoes(repo: RepositorioPlataforma): RotaPlataforma[] {
+export function rotasPlataformaNotificacoes(repo: RepositorioPlataformaNotificacoes): RotaPlataforma[] {
   return [
     definirRotaPlataforma({
       metodo: 'GET',

@@ -526,4 +526,33 @@ describe.skipIf(!PG_DISPONIVEL)('RepositorioPlataformaSql com a 0033 (T-0050)', 
     });
     expect((sem as { code?: string }).code ?? (sem as { causa?: { code?: string } }).causa?.code).toBe('MXS01');
   });
+
+  it('RN-CORE-49 (3A-05, PostgreSQL real): publicarNotificacao é idempotente por publicacao_id e retorna 0 no reenvio sem duplicar', async () => {
+    const t = await criarTenant(b.admin, `portal-notif-${randomUUID().slice(0, 8)}`, ['core']);
+    const publicacaoId = randomUUID();
+    const dados = {
+      publicacao_id: publicacaoId,
+      tipo: 'aviso' as const,
+      titulo: 'Aviso idempotente',
+      texto: 'Notificação publicada uma única vez no banco.',
+      link: null,
+      tenant_id: t,
+    };
+    const res = await comPlataforma(async (tx) => {
+      const repo = new RepositorioPlataformaSql();
+      const primeira = await repo.publicarNotificacao(tx, { ...dados, request_id: randomUUID() });
+      const segunda = await repo.publicarNotificacao(tx, { ...dados, request_id: randomUUID() });
+      const encontradas: string[] = [];
+      for (let cursor: string | undefined; ; ) {
+        const pagina = await repo.listarNotificacoes(tx, { cursor, limite: 200 });
+        for (const item of pagina.itens) {
+          if (item.publicacao_id === publicacaoId) encontradas.push(item.publicacao_id);
+        }
+        if (!pagina.proximo_cursor) break;
+        cursor = pagina.proximo_cursor;
+      }
+      return { primeira, segunda, encontradas };
+    });
+    expect(res).toEqual({ primeira: 1, segunda: 0, encontradas: [publicacaoId] });
+  });
 });
