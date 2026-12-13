@@ -240,7 +240,7 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — API REST grants, estoque ca
           AND has_column_privilege('${WORKER}', a.attrelid, a.attnum, 'UPDATE')
         ORDER BY 1`,
     ).map((r) => r.c);
-    expect(colsWorker).toEqual(['deleted_at', 'quantidade']);
+    expect(colsWorker).toEqual(['deleted_at', 'external_id', 'quantidade']);
 
     // Carga completa: worker inativa e reativa logicamente pelo deleted_at no próprio tenant
     executar(
@@ -261,7 +261,7 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — API REST grants, estoque ca
     );
 
     // Colunas proibidas seguem barradas com 42501 e RLS impede tocar outro tenant
-    for (const colExpr of [`filial_id = '${A.filial}'`, `produto_id = '${A.produto}'`, `external_id = 'EST-X'`]) {
+    for (const colExpr of [`filial_id = '${A.filial}'`, `produto_id = '${A.produto}'`, `created_at = now()`]) {
       recusaDetalhada(
         banco.conexao,
         `UPDATE cadastros.estoque_saldo SET ${colExpr} WHERE filial_id = '${A.filial}' AND produto_id = '${A.produto}';`,

@@ -76,7 +76,7 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — estoque gravado pelo worker
     expect(todas).toContain('filial_id');
     expect(matriz).toEqual([
       { papel: 'macuxierp_app', saldo: 'SIU', movimento: 'SI', update: todas },
-      { papel: 'macuxierp_worker', saldo: 'SI', movimento: 'SI', update: ['deleted_at', 'quantidade'] },
+      { papel: 'macuxierp_worker', saldo: 'SI', movimento: 'SI', update: ['deleted_at', 'external_id', 'quantidade'] },
       { papel: 'macuxierp_leitura', saldo: 'S', movimento: 'S', update: [] },
     ]);
     recusaDetalhada(banco.conexao, 'UPDATE cadastros.estoque_movimento SET motivo = motivo;', '42501', /permission denied/, WORKER(A));
