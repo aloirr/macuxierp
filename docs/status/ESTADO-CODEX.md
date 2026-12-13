@@ -1,6 +1,23 @@
 # Estado para continuar no Codex (gerente de projetos)
 
-Atualizado em **13/12/2026 08h36 (Manaus, UTC−4)**.
+Atualizado em **13/12/2026 12h59 (Manaus, UTC−4)**.
+
+## Auditoria 12/12/2026 — Onda 1 / Lote P2/P3 concluído no `main` (`2a8621a7`)
+
+Todos os **10 PRs comuns** de correção não visual P2/P3 do Macuxi ERP foram validados localmente com Postgres 16 real sem Docker, aprovados na revisão independente (`LIBERADO`) e mesclados no `main` via Guardião:
+- **`#1772`** (`b49d975a`, `banco-dados`): migração `0155` (índices prefixos de FKs `1D-07` e fallback Simulador `v1.0.24` `1A-03`).
+- **`#1773`** (`388cb529`, `engenheiro-software`): política global de senha, teto de 3 sessões BKO (`RN-CORE-41`), `publicarEmLote` e linter DB.
+- **`#1774`** (`308f5b1b`, `banco-dados`): migração `0156` (`vendedor_identidade_rest` e atualização `external_id` de estoque pelo worker).
+- **`#1775`** (`b7ed7b25`, `gerente-projetos`): alinhamento documental de `RN-CORE-10` e `RN-CORE-41`.
+- **`#1777`** (`1efe62f0`, `modulo-core`): ciclo de notificações da plataforma e ajustes SQL (`1C-04` ERP).
+- **`#1778`** (`7b5bd085`, `modulo-faturamento`): notas fiscais por vendedor na API REST `/v1`.
+- **`#1779`** (`7fe12240`, `modulo-pedido`): pedido cancelado no retorno REST (`2B-07`).
+- **`#1780`** (`1b0f66d6`, `modulo-cadastros`): estoque em lote com `external_id` e reativação (`1D-05`/`1D-06`/`1D-08`).
+- **`#1781`** (`003066fd`, `testes`): reativação `notificacoes-sino` (`3A-05`) e roteiro `v1.0.24`/`v0.3.87`/`v1.0.87` (`1A-03`).
+- **`#1782`** (`2a8621a7`, `engenheiro-apps`): proteção de rotas BKO e isolamento Vitest/Next standalone (`3A-03`).
+
+- **PR de governança mantido aberto:** [`#1776`](https://github.com/aloirr/macuxierp/pull/1776) (`alexandre/p2-mail-publicar-seguranca`, SHA `b0cd05811bbf5917fe5bec1f95c4c991724631f7`, `ci-ok: pass`, `LIBERADO`), aguardando `"autorizo o merge do PR #1776 no commit b0cd05811bbf5917fe5bec1f95c4c991724631f7"` do Alexandre.
+- **Onda 2 visual (`V2`):** worktree `/tmp/wt-engenheiro-apps` preservada aguardando aprovação das simulações visuais `V1–V6`.
 
 ## Produção atual — Macuxi ERP `v0.3.87` na VM `macuxi` (13/12/2026 08h36 Manaus)
 
