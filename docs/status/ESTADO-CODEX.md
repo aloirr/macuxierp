@@ -1,8 +1,24 @@
 # Estado para continuar no Codex (gerente de projetos)
 
-Atualizado em **13/12/2026 12h59 (Manaus, UTC−4)**.
+Atualizado em **13/12/2026 14h33 (Manaus, UTC−4)**.
 
-## Auditoria 12/12/2026 — Onda 1 / Lote P2/P3 concluído no `main` (`2a8621a7`)
+## Auditoria 12/12/2026 — 100% concluída no `main` (`d683b8ed`): Onda 1 + Governança + CI Paralelo + Onda 2 (`V1` e `V2`)
+
+Todos os achados P2/P3 (não visuais e visuais aprovados nas simulações `V1–V6`) e a paralelização do CI do Macuxi ERP foram validados localmente, aprovados nas revisões independentes (`revisor-codigo` e `corretor-redundancias`, `LIBERADO` com `0` achados) e mesclados no `main` via Guardião:
+
+- **Governança e CI Paralelo (autorizados nominalmente pelo Alexandre em 13/12/2026):**
+  - **`#1776`** (`0d6d554e`, `alexandre`): endurecimento de segurança em `mail-publicar` (`3A-04`).
+  - **`#1770`** (`9a235785`, `alexandre`): CI paralelo (`estático (build)`, `estático (typecheck)` e `estático (verificar)` em paralelo).
+  - **`#1771`** (`ec347122`, `alexandre`): regra fixa de desempenho e paralelismo de CI (`13/12/2026`) em `AGENTS.md`/`CLAUDE.md`.
+- **Onda 2 visual (`V1` e `V2`, 5/5 PRs mesclados no `main@d683b8ed`):**
+  - **`#1784`** (`ba25b025`, `designer-ux`): modelos HTML de e-mail (`ACH-3B-09`) e tokens `@macuxierp/ui` (`Abas` mobile `44 px`, `.situacao-ativa-texto`, `IconeSino`).
+  - **`#1785`** (`f2d62a40`, `engenheiro-software`): e-mails HTML do `platform-sdk` (`ACH-3B-09`, paridade 1:1 com `designer-ux`, `@<wbr>`, sem `Código da empresa`).
+  - **`#1786`** (`f61d7584`, `modulo-pedido`): remoção de código interno `RN-PED-10` em texto de tela (`ACH-3B-10`) e painel de Pedido em 12 colunas.
+  - **`#1787`** (`59fee805`, `modulo-cadastros`): ajustes de `Parâmetros` e `Tabela de Preços` (`V2`).
+  - **`#1788`** (`d683b8ed`, `engenheiro-apps`): paridade visual `V2` no BKO/Portal (`ACH-3B-11..19`, `RD-3C-03`: assinatura `AssinaturaErp` no login, botões juntos à esquerda em `Nova empresa` e `Pedidos`, zero Sol laranja sobre fundo claro, zero `(opcional)` redundante, `Ativo`/`Ativa` sem pílula repetida, `Seja bem-vindo!`, filtros curtos em 2 colunas e proteção de coluna sob sticky; `545/545` Vitest + typecheck + eslint + `ci-ok: pass`).
+- **Produção na VM `macuxi`:** preservada intacta em **`v0.3.87`** (nenhum deploy ou reconciliação real executado sem autorização explícita).
+
+### Onda 1 — Lote P2/P3 não visual (`#1772`–`#1782`, concluído no `main`)
 
 Todos os **10 PRs comuns** de correção não visual P2/P3 do Macuxi ERP foram validados localmente com Postgres 16 real sem Docker, aprovados na revisão independente (`LIBERADO`) e mesclados no `main` via Guardião:
 - **`#1772`** (`b49d975a`, `banco-dados`): migração `0155` (índices prefixos de FKs `1D-07` e fallback Simulador `v1.0.24` `1A-03`).
@@ -15,9 +31,6 @@ Todos os **10 PRs comuns** de correção não visual P2/P3 do Macuxi ERP foram v
 - **`#1780`** (`1b0f66d6`, `modulo-cadastros`): estoque em lote com `external_id` e reativação (`1D-05`/`1D-06`/`1D-08`).
 - **`#1781`** (`003066fd`, `testes`): reativação `notificacoes-sino` (`3A-05`) e roteiro `v1.0.24`/`v0.3.87`/`v1.0.87` (`1A-03`).
 - **`#1782`** (`2a8621a7`, `engenheiro-apps`): proteção de rotas BKO e isolamento Vitest/Next standalone (`3A-03`).
-
-- **PR de governança mantido aberto:** [`#1776`](https://github.com/aloirr/macuxierp/pull/1776) (`alexandre/p2-mail-publicar-seguranca`, SHA `b0cd05811bbf5917fe5bec1f95c4c991724631f7`, `ci-ok: pass`, `LIBERADO`), aguardando `"autorizo o merge do PR #1776 no commit b0cd05811bbf5917fe5bec1f95c4c991724631f7"` do Alexandre.
-- **Onda 2 visual (`V2`):** worktree `/tmp/wt-engenheiro-apps` preservada aguardando aprovação das simulações visuais `V1–V6`.
 
 ## Produção atual — Macuxi ERP `v0.3.87` na VM `macuxi` (13/12/2026 08h36 Manaus)
 
