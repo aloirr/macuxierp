@@ -224,6 +224,7 @@ export function entradaSql(tx: Transacao): RepositorioEntrada {
            WHERE (cadastros.entrada_forma.codigo, cadastros.entrada_forma.nome, cadastros.entrada_forma.tpag, cadastros.entrada_forma.ativo) IS DISTINCT FROM
                  (EXCLUDED.codigo, EXCLUDED.nome, EXCLUDED.tpag, EXCLUDED.ativo)
               OR (EXCLUDED.ativo AND cadastros.entrada_forma.deleted_at IS NOT NULL)
+              OR (NOT EXCLUDED.ativo AND cadastros.entrada_forma.deleted_at IS NULL)
          RETURNING (xmax = 0) AS nova`,
         [f.conector_id, f.external_id, f.codigo, f.nome, f.tpag, f.ativo],
       );

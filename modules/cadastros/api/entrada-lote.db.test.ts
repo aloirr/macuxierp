@@ -247,4 +247,33 @@ describe.skipIf(!PG_DISPONIVEL)('entrada de lotes (T-0057 C3 e C4, PostgreSQL re
       contagens: { novas: 0, atualizadas: 1, com_erro: 0 },
     });
   }, 90_000);
+
+  it('RN-INF-24 / 1D-05: o lote de estoque grava o external_id do saldo; sem mudança de quantidade liga o que faltava e reativa o saldo apagado sem movimento', async () => {
+    // Depende do produto PX2 e da filial FX1 dos testes acima (mesmo tenant A).
+    const est = (saldo: number, alterado: string) => ({ external_id: 'EST-PX2-FX1', alterado_em: alterado, ativo: true, produto_external_id: 'PX2', filial_external_id: 'FX1', deposito_external_id: 'D1', saldo });
+    const lote = async (registros: unknown[], chave: string) => {
+      const id = await receber(A, 'conector-1', corpo(registros, { entidade: 'estoque' }), chave);
+      await processar(A, id);
+      return resultado(A, 'conector-1', id);
+    };
+    const saldo = async () => (await admin(
+      `SELECT s.external_id, s.deleted_at IS NOT NULL AS apagado, s.quantidade::text AS q FROM cadastros.estoque_saldo s JOIN cadastros.produto p ON p.id = s.produto_id WHERE s.tenant_id = $1 AND p.external_id = 'PX2'`,
+      [A],
+    ))[0];
+    const movimentos = async () => (await admin('SELECT count(*)::int AS n FROM cadastros.estoque_movimento WHERE tenant_id = $1', [A]))[0]!.n as number;
+    expect(await lote([est(10, '2026-11-26T10:00:00.000Z')], 'chave-est-001')).toMatchObject({ status: 'concluido', erros: [] });
+    expect(await saldo()).toMatchObject({ external_id: 'EST-PX2-FX1', apagado: false });
+    const n = await movimentos();
+    // saldo antigo sem external_id (gravado antes da correção): mesma quantidade só liga, sem movimento
+    await admin("UPDATE cadastros.estoque_saldo SET external_id = NULL WHERE tenant_id = $1", [A]);
+    expect(await lote([est(10, '2026-11-26T11:00:00.000Z')], 'chave-est-002')).toMatchObject({ status: 'concluido', contagens: { atualizadas: 1 } });
+    expect(await saldo()).toMatchObject({ external_id: 'EST-PX2-FX1', apagado: false });
+    // saldo apagado: o reenvio com a mesma quantidade reativa
+    await admin('UPDATE cadastros.estoque_saldo SET deleted_at = now() WHERE tenant_id = $1', [A]);
+    expect(await lote([est(10, '2026-11-26T12:00:00.000Z')], 'chave-est-003')).toMatchObject({ status: 'concluido', contagens: { atualizadas: 1 } });
+    expect(await saldo()).toMatchObject({ external_id: 'EST-PX2-FX1', apagado: false });
+    expect(await movimentos()).toBe(n);
+    // já ligado e ativo: o reenvio igual não muda nada
+    expect(await lote([est(10, '2026-11-26T13:00:00.000Z')], 'chave-est-004')).toMatchObject({ contagens: { atualizadas: 0 } });
+  }, 90_000);
 });

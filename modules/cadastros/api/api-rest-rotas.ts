@@ -1259,10 +1259,20 @@ async function atualizarExistentePorUuid(
         if (fracao) throw erroDeViolacoes([fracao]);
         const atualQtd = await r.estoque.saldoParaAtualizar(filialId, produtoId);
         const delta = saldoInt - atualQtd;
-        if (delta !== 0) {
+        const reativando = corpo.ativo === true && existente.deleted_at !== null;
+        if (delta !== 0 || reativando) {
           const movExt = `api-rest:${createHash('sha1').update(`${c.request_id}|${filialId}|${produtoId}`).digest('hex')}`;
           await r.estoque.gravarMovimento(
-            { filial_id: filialId, produto_id: produtoId, tipo: 'ajuste', quantidade: delta, motivo: 'API REST ajuste', external_id: movExt, usuario_id: null },
+            {
+              filial_id: filialId,
+              produto_id: produtoId,
+              tipo: 'ajuste',
+              quantidade: delta,
+              motivo: 'API REST ajuste',
+              external_id: movExt,
+              usuario_id: null,
+              external_id_saldo: opcoes.novoExternalId ?? undefined,
+            },
             saldoInt,
           );
           await publicarPronto(ctxRota, eventoEstoque(agregadoEstoque(filialId, produtoId), { filial_id: filialId, produto_id: produtoId, quantidade: saldoInt }));

@@ -133,12 +133,14 @@ export interface MovimentoGravado extends MovimentoEstoque {
   /** Origem do movimento (ex.: 'nfe' + id da nota); opcional. */
   origem_tipo?: string | null;
   origem_id?: string | null;
+  /** Identificador externo da linha de saldo quando informado na origem (1D-05). */
+  external_id_saldo?: string | null;
 }
 
 export interface RepoEstoque {
   /** Lista do contrato de listas (D-05): `id > cursor ORDER BY id`; `busca` no produto (código, descrição) ou na filial (razão social, fantasia). */
   listar(q: EstoqueConsulta): Promise<Pagina<SaldoEstoqueItem>>;
-  saldos(q: { filial_id?: string; produto_id?: string }): Promise<SaldoEstoque[]>;
+  saldos(q: { filial_id?: string; produto_id?: string; incluirInativos?: boolean }): Promise<(SaldoEstoque & { external_id?: string | null; inativo?: boolean })[]>;
   /** Saldos de uma filial para vários produtos, em lote (produto sem linha fica fora). */
   saldosDe(filialId: string, produtoIds: readonly string[]): Promise<SaldoEstoque[]>;
   /** Lê o saldo travando a linha (`FOR UPDATE`): dois movimentos simultâneos não furam a RN-CAD-07. */
@@ -146,6 +148,8 @@ export interface RepoEstoque {
   /** Saldos por cursor `(produto_id, filial_id)` crescente: a carga inicial (C-4). */
   paginaPorCursor(apos: { filial_id: string; produto_id: string } | null, limite: number): Promise<SaldoEstoque[]>;
   gravarMovimento(mov: MovimentoGravado, saldoNovo: number): Promise<{ id: string }>;
+  /** 1D-05 / RN-INF-24: sem mudança de quantidade, reativa o saldo e liga o `external_id` da carga (sem movimento). */
+  ligarSaldo(filialId: string, produtoId: string, externalId: string | null): Promise<void>;
   movimentoPorExternalId(externalId: string): Promise<{ id: string } | null>;
 }
 

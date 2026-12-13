@@ -267,13 +267,21 @@ export function repositoriosEmMemoria() {
     },
   });
   const saldos = new Map<string, number>();
+  const saldosInativos = new Set<string>();
+  const saldosExternalId = new Map<string, string | null>();
   const idsSaldo = new Map<string, string>();
   const movimentos: MovimentoGravado[] = [];
   const repoEstoque = {
     movimentos,
-    async saldos(q: { filial_id?: string; produto_id?: string }) {
+    async saldos(q: { filial_id?: string; produto_id?: string; incluirInativos?: boolean }) {
       return [...saldos]
-        .map(([k, quantidade]) => ({ filial_id: k.split('|')[0] as string, produto_id: k.split('|')[1] as string, quantidade }))
+        .filter(([k]) => q.incluirInativos || !saldosInativos.has(k))
+        .map(([k, quantidade]) => ({
+          filial_id: k.split('|')[0] as string,
+          produto_id: k.split('|')[1] as string,
+          quantidade,
+          ...(q.incluirInativos ? { external_id: saldosExternalId.get(k) ?? null, inativo: saldosInativos.has(k) } : {}),
+        }))
         .filter((s) => (!q.filial_id || s.filial_id === q.filial_id) && (!q.produto_id || s.produto_id === q.produto_id));
     },
     async saldosDe(filialId: string, produtoIds: readonly string[]) {
@@ -308,9 +316,17 @@ export function repositoriosEmMemoria() {
       return saldos.get(`${f}|${p}`) ?? 0;
     },
     async gravarMovimento(m: MovimentoGravado, saldoNovo: number) {
-      saldos.set(`${m.filial_id}|${m.produto_id}`, saldoNovo);
+      const k = `${m.filial_id}|${m.produto_id}`;
+      saldos.set(k, saldoNovo);
+      saldosInativos.delete(k);
+      if (m.external_id_saldo !== undefined && m.external_id_saldo !== null) saldosExternalId.set(k, m.external_id_saldo);
       movimentos.push(m);
       return { id: randomUUID() };
+    },
+    async ligarSaldo(f: string, p: string, ext: string | null) {
+      const k = `${f}|${p}`;
+      saldosInativos.delete(k);
+      if (ext !== null) saldosExternalId.set(k, ext);
     },
     async movimentoPorExternalId(ext: string) {
       const m = movimentos.find((x) => x.external_id === ext);
