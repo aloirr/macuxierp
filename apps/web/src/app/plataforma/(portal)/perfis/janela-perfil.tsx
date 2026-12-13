@@ -2,7 +2,7 @@
 import { ROTULO_VERBO_PLATAFORMA, VERBOS_PLATAFORMA, type MatrizPermissoesPlataforma, type PerfilPlataformaMatriz } from '@macuxierp/platform-sdk';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useId, useRef, useState, useTransition } from 'react';
+import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import { createPortal } from 'react-dom';
 import { useJanela } from '@/components/descritor/janela-cadastro';
 import { editarPerfilAcao } from '@/lib/acoes-cliente';
@@ -25,6 +25,13 @@ export function JanelaPerfil({ perfil }: { perfil: PerfilPlataformaMatriz }) {
   const chaves = useRef(new ChavesIdempotencia());
   const alvo = useRef<HTMLParagraphElement>(null);
   const rotulo = rotuloPerfilMatriz(perfil);
+  const alterado = diferencaMatriz(perfil, matriz) !== null;
+  const marcarAlterado = janela?.marcarAlterado;
+
+  useEffect(() => {
+    marcarAlterado?.(alterado);
+    return () => marcarAlterado?.(false);
+  }, [alterado, marcarAlterado]);
 
   const salvar = () =>
     iniciar(async () => {
@@ -38,6 +45,7 @@ export function JanelaPerfil({ perfil }: { perfil: PerfilPlataformaMatriz }) {
         requestAnimationFrame(() => alvo.current?.focus());
         return;
       }
+      marcarAlterado?.(false);
       router.push(`${ROTA_PERFIS}?aviso=salvo`);
     });
 
@@ -45,7 +53,7 @@ export function JanelaPerfil({ perfil }: { perfil: PerfilPlataformaMatriz }) {
     <>
       <button className="mx-botao" type="submit" form={idForm} disabled={pendente}>{pendente ? 'Salvando…' : 'Salvar'}</button>
       {janela
-        ? <a className="mx-botao-secundario" href={janela.urlDaLista} onClick={(e) => { e.preventDefault(); janela.fechar(); }}>Cancelar</a>
+        ? <a className="mx-botao-secundario" href={janela.urlDaLista} onClick={(e) => { e.preventDefault(); janela.pedirFechar(); }}>Cancelar</a>
         : <Link className="mx-botao-secundario" href={ROTA_PERFIS}>Cancelar</Link>}
     </>
   );
