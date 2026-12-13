@@ -306,7 +306,7 @@ const FILIAL = formularios({
 });
 /** Cabeçalho da tabela de preço na grade de 12 colunas (MENOS É MAIS, ERP-UI-01/02): Nome em 6, Início em 3 e Fim em 3, fechando 12 colunas numa linha sem sobra lateral. */
 const COLUNAS_TABELA_PRECO: Readonly<Record<string, 3 | 6>> = { nome: 6, vigencia_inicio: 3, vigencia_fim: 3 };
-const camposDaTabelaPrecoNaGrade = (perfil: Perfil, modo: Modo) => camposDaTabelaPreco(perfil, modo).map(({ ajuda: _ajuda, ...c }) => ({ ...c, ...(c.nome === 'vigencia_fim' ? { rotulo: 'Fim (opcional)' } : {}), ...(c.nome in COLUNAS_TABELA_PRECO ? { colunas: COLUNAS_TABELA_PRECO[c.nome]! } : {}) }));
+const camposDaTabelaPrecoNaGrade = (perfil: Perfil, modo: Modo) => camposDaTabelaPreco(perfil, modo).map(({ ajuda: _ajuda, ...c }) => ({ ...c, ...(c.nome in COLUNAS_TABELA_PRECO ? { colunas: COLUNAS_TABELA_PRECO[c.nome]! } : {}) }));
 const TABELA = formularios({
   api: API_TABELAS_PRECO, voltar: ROTA_TABELAS_PRECO, salvar: 'Salvar', tamanho: 'grande', campos: camposDaTabelaPrecoNaGrade, validar: validarTabelaPreco, criar: (v) => corpoCriarTabelaPreco(v),
   abrir: (c) => { const t = paginaTabelasPreco.item.parse(c); return { valores: valoresDaTabelaPreco(t), original: t }; },

@@ -177,14 +177,15 @@ export function camposAlterados(campos: readonly CampoParametro[], inicial: Valo
   return corpo;
 }
 
-const LARGURAS_PAINEL = [4, 6, 12] as const;
-export const larguraDoPainel = (painel: PainelParametros, totalPaineis: number): 4 | 6 | 12 => {
+const LARGURAS_PAINEL = [4, 6, 8, 12] as const;
+export const larguraDoPainel = (painel: PainelParametros, totalPaineis: number): 4 | 6 | 8 | 12 => {
   if (painel.colunas !== undefined) {
     if (painel.colunas <= 4) return 4;
     if (painel.colunas <= 6) return 6;
+    if (painel.colunas <= 8) return 8;
     return 12;
   }
-  return totalPaineis <= 1 ? LARGURAS_PAINEL[2] : totalPaineis === 2 ? LARGURAS_PAINEL[1] : LARGURAS_PAINEL[0];
+  return totalPaineis <= 1 ? LARGURAS_PAINEL[3] : totalPaineis === 2 ? LARGURAS_PAINEL[1] : LARGURAS_PAINEL[0];
 };
 
 /** Larguras que a grade do formulário do shell conhece (`campo-col-N`, `globals.css`): a pedida sobe para a próxima. */

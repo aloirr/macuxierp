@@ -42,10 +42,10 @@ async function nomesDasFiliais(acesso: string, perfil: Perfil, exigir = false): 
   }
 }
 
-export async function TelaPerfis({ acesso, perfil }: { acesso: string; perfil: Perfil }) {
+export async function TelaPerfis({ acesso, perfil, abrirNovo = false }: { acesso: string; perfil: Perfil; abrirNovo?: boolean }) {
   try {
     const r = await getValidado('/v1/core/perfis-acesso?situacao=todos', ListaPerfisAcessoSchema, acesso, 'perfis', true);
-    return <ListaPerfisAcesso perfis={r.itens} podeGerir={pode(perfil, 'core.usuario.gerir')} />;
+    return <ListaPerfisAcesso perfis={r.itens} podeGerir={pode(perfil, 'core.usuario.gerir')} abrirNovoInicial={abrirNovo} />;
   } catch (e) {
     return falhaDaTela(e);
   }

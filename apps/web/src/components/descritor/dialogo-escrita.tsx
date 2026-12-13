@@ -161,7 +161,7 @@ export function DialogoEscrita({ titulo, aviso = null, ambiente, limitesTexto, r
         {pedeItens && <ItensDoDialogo id={`${id}-item`} linhas={linhas} falha={falhaItens} quantidades={quantidades} erros={itensComErro.erros} errosPartes={itensComErro.errosPartes} aoMudar={(sequencia, v) => { setQuantidades({ ...quantidades, [sequencia]: v }); setErro(null); setItensComErro({ erros: {}, errosPartes: {} }); }} />}
         {pedeTexto && (
           <label className="campo">
-            <span>{pedeTexto.rotulo}{pedeTexto.obrigatorio ? <AsteriscoObrigatorio /> : ' (opcional)'}</span>
+            <span>{pedeTexto.rotulo}{pedeTexto.obrigatorio ? <AsteriscoObrigatorio /> : null}</span>
             <textarea className="entrada" rows={3} value={texto} onChange={(e) => edita(setTexto, e.target.value)} aria-invalid={invalido} aria-describedby={descreve} required={pedeTexto.obrigatorio} aria-required={pedeTexto.obrigatorio} />
             {contador}
           </label>

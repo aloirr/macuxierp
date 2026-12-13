@@ -135,7 +135,7 @@ export function PainelPublicacao({ publicacoes, empresas, proximoCursor }: { pub
           </select>
         ))}
         {campo('Texto', 'campo-8 campo-inicio-linha', 'texto', <textarea rows={3} value={f.texto} maxLength={LIMITES_NOTIFICACAO.texto} onChange={(e) => mudar('texto', e.target.value)} />, LIMITES_NOTIFICACAO.texto, f.texto)}
-        {campo('Link (opcional)', 'campo-medio', 'link', <input value={f.link} maxLength={LIMITES_NOTIFICACAO.link} placeholder="/caminho ou https://" onChange={(e) => mudar('link', e.target.value)} />)}
+        {campo('Link', 'campo-medio', 'link', <input value={f.link} maxLength={LIMITES_NOTIFICACAO.link} placeholder="/caminho ou https://" onChange={(e) => mudar('link', e.target.value)} />)}
       </form>
       <ResultadoAcao resultado={resultado} chave={chave} />
       <div className="rodape-pagina" role="region" aria-label="Ações da página">

@@ -19,7 +19,7 @@ const AVISO_DADO_PESSOAL = 'Não escreva dado pessoal no motivo.';
  * T-0240 (ERP-UI-05 evoluído): Popup "Nova empresa" em `Dialogo tamanho="grande"` (960 px no desktop;
  * folha tela cheia com cabeçalho Azul noite e `← Voltar` 44 px em <= 640 px) diretamente sobre a lista de empresas.
  * - Assistente de 3 etapas (Dados e Endereço · Plano e Licenças · Administrador), sem código manual do FDV.
- * - Barra única no rodapé: principal (`Continuar` / `Criar empresa`) à esquerda; `Etapa anterior` e `Cancelar` à direita.
+ * - Barra única no rodapé: botões juntos à esquerda (`Continuar` / `Criar empresa`, `Etapa anterior` e `Cancelar`, ACH-3B-12).
  */
 export function JanelaCriarEmpresa({
   chaveInicial,
@@ -55,42 +55,38 @@ export function JanelaCriarEmpresa({
       aoFechar={aoFechar}
       rodape={({ pedirFechar }) => (
         <div className="rodape-janela-wizard">
-          <div className="rodape-wizard-esquerda">
-            {etapaAtual < 3 ? (
-              <button
-                className="mx-botao"
-                type="button"
-                disabled={pendente}
-                onClick={() => rodapeCtrl?.avancar()}
-              >
-                Continuar
-              </button>
-            ) : (
-              <button className="mx-botao" type="submit" form={idForm} disabled={pendente}>
-                {pendente ? 'Criando empresa…' : 'Criar empresa'}
-              </button>
-            )}
-          </div>
-          <div className="rodape-wizard-direita">
-            {etapaAtual > 1 && (
-              <button
-                className="mx-botao-secundario"
-                type="button"
-                disabled={pendente}
-                onClick={() => rodapeCtrl?.voltar()}
-              >
-                Etapa anterior
-              </button>
-            )}
+          {etapaAtual < 3 ? (
+            <button
+              className="mx-botao"
+              type="button"
+              disabled={pendente}
+              onClick={() => rodapeCtrl?.avancar()}
+            >
+              Continuar
+            </button>
+          ) : (
+            <button className="mx-botao" type="submit" form={idForm} disabled={pendente}>
+              {pendente ? 'Criando empresa…' : 'Criar empresa'}
+            </button>
+          )}
+          {etapaAtual > 1 && (
             <button
               className="mx-botao-secundario"
               type="button"
               disabled={pendente}
-              onClick={pedirFechar}
+              onClick={() => rodapeCtrl?.voltar()}
             >
-              Cancelar
+              Etapa anterior
             </button>
-          </div>
+          )}
+          <button
+            className="mx-botao-secundario"
+            type="button"
+            disabled={pendente}
+            onClick={pedirFechar}
+          >
+            Cancelar
+          </button>
         </div>
       )}
     >

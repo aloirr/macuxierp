@@ -289,7 +289,7 @@ describe('Plataforma › Banco de Dados (Frente D, ADR 0028, Tela Única + Popup
     expect(popup).toContain('class="campo bd-col-4"><label for="bd-banco">Banco</label>');
     expect(popup).toContain('class="campo bd-col-2"><label for="bd-volume">Volume (GiB)</label>');
     expect(popup).toContain('class="campo bd-col-3"><label for="bd-usuario">Usuário admin do PostgreSQL</label>');
-    expect(popup).toContain('class="campo bd-col-5"><label for="bd-ca">Certificado CA PEM (opcional)</label><input id="bd-ca" type="text" class="bd-input-ca"');
+    expect(popup).toContain('class="campo bd-col-5"><label for="bd-ca">Certificado CA PEM</label><input id="bd-ca" type="text" class="bd-input-ca"');
     expect(popup).not.toContain('<textarea');
     expect(popup).not.toContain('Bancos em ');
     expect(popup).not.toContain('Tabelas em ');

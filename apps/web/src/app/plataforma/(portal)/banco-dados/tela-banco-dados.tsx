@@ -851,7 +851,7 @@ export function TelaBancoDados({
                   </div>
 
                   <div className="campo bd-col-5">
-                    <label htmlFor="bd-atual-ca">Certificado CA PEM (opcional)</label>
+                    <label htmlFor="bd-atual-ca">Certificado CA PEM</label>
                     <input id="bd-atual-ca" type="text" value={certificadoAtual} disabled readOnly />
                   </div>
                 </div>
@@ -947,7 +947,7 @@ export function TelaBancoDados({
                   </div>
 
                   <div className="campo bd-col-5">
-                    <label htmlFor="bd-ca">Certificado CA PEM (opcional)</label>
+                    <label htmlFor="bd-ca">Certificado CA PEM</label>
                     <input
                       id="bd-ca"
                       type="text"

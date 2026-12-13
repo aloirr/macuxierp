@@ -71,6 +71,8 @@ describe('T-0152: descritor de Parâmetros (unificado sobre DescritorPainel)', (
     expect(larguraDoPainel({ id: 'a', titulo: 'A', campos: [] }, 2)).toBe(6);
     expect(larguraDoPainel({ id: 'a', titulo: 'A', campos: [] }, 1)).toBe(12);
     expect(larguraDoPainel({ id: 'a', titulo: 'A', colunas: 6, campos: [] }, 3)).toBe(6);
+    expect(larguraDoPainel({ id: 'a', titulo: 'A', colunas: 8, campos: [] }, 3)).toBe(8);
+    expect(larguraDoPainel({ id: 'a', titulo: 'A', colunas: 4, campos: [] }, 3)).toBe(4);
   });
 
   it('barreira do servidor: só chaves do descritor, com valor do tipo certo', () => {

@@ -114,7 +114,7 @@ export async function PaginaDoModulo({ rotaPublica, searchParams }: { rotaPublic
       {tela?.tipo === 'lista' && declarada?.rota === ROTA_PEDIDOS && <JanelaDoPedido tela={tela} rota={rota} busca={busca} perfil={perfil} acesso={acesso} />}
       {tela?.tipo === 'detalhe' && declarada?.rota === ROTA_PEDIDO_DETALHE && resolvida.params?.id && <JanelaEditarPedidoDetalhe id={resolvida.params.id} rota={rota} busca={busca} perfil={perfil} acesso={acesso} />}
       {/* Telas com componente próprio (T-0088, T-0125, P2): perfis editáveis, empresa/ambiente fiscal (só leitura) e bandeira da NF-e simulada. */}
-      {declarada?.rota === ROTA_PERFIS && <TelaPerfis acesso={acesso} perfil={perfil} />}
+      {declarada?.rota === ROTA_PERFIS && <TelaPerfis acesso={acesso} perfil={perfil} abrirNovo={busca.get('novo') === '1'} />}
       {declarada?.rota === ROTA_EMPRESA && <TelaEmpresa acesso={acesso} perfil={perfil} criada={busca.get('criada') === '1'} />}
       {declarada?.rota === ROTA_CERTIFICADO && <TelaCertificados acesso={acesso} perfil={perfil} fuso={eu.empresa.fuso} />}
       {declarada?.rota === ROTA_AMBIENTE_FISCAL && <TelaAmbienteFiscal acesso={acesso} perfil={perfil} />}
