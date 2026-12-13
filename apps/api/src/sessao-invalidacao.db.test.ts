@@ -174,4 +174,34 @@ describe.skipIf(!PG_DISPONIVEL)('2A-03: invalidação imediata de cache 30s, log
     ).token;
     expect((await app.inject({ method: 'GET', url: '/v1/auth/eu', headers: { authorization: `Bearer ${jwtSemSid}` } })).statusCode).toBe(401);
   });
+
+  it('2A-07: novo login acima do teto (3) revoga FIFO a sessão mais antiga e invalida cache de 30s em 0ms', async () => {
+    const s1 = await loginBko(emailAdminAlfa);
+    expect((await app.inject({ method: 'GET', url: '/v1/core/licencas', headers: { authorization: `Bearer ${s1.token}` } })).statusCode).toBe(200);
+    const s2 = await loginBko(emailAdminAlfa);
+    const s3 = await loginBko(emailAdminAlfa);
+    // Ainda com 3 sessões: s1 continua ativa
+    expect((await app.inject({ method: 'GET', url: '/v1/auth/eu', headers: { authorization: `Bearer ${s1.token}` } })).statusCode).toBe(200);
+
+    // 4º login revoga FIFO a 1ª (s1) e limpa o cache de 30s em 0ms
+    const s4 = await loginBko(emailAdminAlfa);
+    expect((await app.inject({ method: 'GET', url: '/v1/auth/eu', headers: { authorization: `Bearer ${s1.token}` } })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'GET', url: '/v1/core/licencas', headers: { authorization: `Bearer ${s1.token}` } })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'POST', url: '/v1/auth/refresh', cookies: { [COOKIE_REFRESH]: s1.refresh } })).statusCode).toBe(401);
+
+    // s2, s3 e s4 continuam válidas (e renovar s2 não derruba s3/s4)
+    for (const s of [s2, s3, s4]) {
+      expect((await app.inject({ method: 'GET', url: '/v1/auth/eu', headers: { authorization: `Bearer ${s.token}` } })).statusCode).toBe(200);
+    }
+    const r2 = await app.inject({ method: 'POST', url: '/v1/auth/refresh', cookies: { [COOKIE_REFRESH]: s2.refresh } });
+    expect(r2.statusCode).toBe(200);
+    expect((await app.inject({ method: 'GET', url: '/v1/auth/eu', headers: { authorization: `Bearer ${s3.token}` } })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'GET', url: '/v1/auth/eu', headers: { authorization: `Bearer ${s4.token}` } })).statusCode).toBe(200);
+
+    const { rows } = await b.admin.query<{ abertas: number }>(
+      'SELECT count(DISTINCT familia)::int AS abertas FROM plataforma.sessao WHERE usuario_id = $1 AND revogada_em IS NULL',
+      [adminAlfa],
+    );
+    expect(rows).toEqual([{ abertas: 3 }]);
+  });
 });

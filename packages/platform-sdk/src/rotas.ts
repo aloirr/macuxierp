@@ -35,6 +35,15 @@ export interface ContextoRota {
     versao?: number;
     payload: Record<string, unknown>;
   }): Promise<EnvelopeEvento>;
+  /** Grava uma lista de eventos na outbox da transação em lote único, devolvendo os envelopes com as versões reais. */
+  publicarEmLote?(
+    eventos: readonly {
+      nome: string;
+      agregado_id: string;
+      versao?: number;
+      payload: Record<string, unknown>;
+    }[],
+  ): Promise<EnvelopeEvento[]>;
   auditar(dados: DadosAuditoria): Promise<void>;
   /**
    * Auditoria que sobrevive ao erro da rota (T-0165): a apps/api grava numa transação própria do tenant, DEPOIS que a

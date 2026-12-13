@@ -1191,6 +1191,7 @@ function montarSchemas(): Record<string, JsonSchemaObjeto> {
     pedido_uuid: z.string().uuid().nullable().optional().describe('UUID de origem do FDV. Nulo para pedidos do BKO.'),
     cliente_id: z.string().uuid(),
     cliente_external_id: z.string().max(200).nullable().optional(),
+    vendedor_external_id: z.string().max(200).nullable().optional(),
     numero: z.number().int().positive().nullable(),
     serie: z.number().int().nonnegative(),
     chave: z.string().length(44).nullable(),

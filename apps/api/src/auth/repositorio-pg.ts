@@ -140,6 +140,31 @@ export class RepositorioAuthPg implements RepositorioAuth {
     return linhas.length;
   }
 
+  async revogarExcessoSessoes(tx: Transacao, usuarioId: string, manterMaximo: number, excetoFamilia: string, agora: Date) {
+    const linhas = await tx.consultar<{ familia: string }>(
+      `WITH familias_vivas AS (
+         SELECT familia
+           FROM plataforma.sessao
+          WHERE usuario_id = $1
+            AND revogada_em IS NULL
+            AND expira_em > $4
+            AND familia <> $3::uuid
+          GROUP BY familia
+          ORDER BY max(iniciada_em) DESC, max(created_at) DESC, familia DESC
+         OFFSET $2
+       )
+       UPDATE plataforma.sessao s
+          SET revogada_em = $4
+         FROM familias_vivas f
+        WHERE s.usuario_id = $1
+          AND s.familia = f.familia
+          AND s.revogada_em IS NULL
+       RETURNING s.familia`,
+      [usuarioId, Math.max(0, manterMaximo), excetoFamilia, agora],
+    );
+    return [...new Set(linhas.map((l) => l.familia))];
+  }
+
   async atualizarFotoPerfil(tx: Transacao, usuarioId: string, fotoDataUrl: string | null) {
     await tx.consultar('UPDATE plataforma.usuario SET foto_data_url = $2 WHERE id = $1 AND deleted_at IS NULL', [usuarioId, fotoDataUrl]);
   }

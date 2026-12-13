@@ -72,6 +72,11 @@ export class OutboxMemoria implements Outbox {
     this.eventos.push({ ...evento, versao });
     return versao;
   }
+  async gravarEmLote(tx: Transacao, eventos: readonly EnvelopeEvento[]): Promise<number[]> {
+    const versoes: number[] = [];
+    for (const evento of eventos) versoes.push(await this.gravar(tx, evento));
+    return versoes;
+  }
 }
 
 export class AuditoriaMemoria implements DestinoAuditoria {

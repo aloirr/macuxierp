@@ -231,3 +231,27 @@ describe('contaDaLinha: a linha da conta_por_email (0079), nos dois formatos da 
     for (const l of [null, undefined, { tipo: 'usuario', tenant_id: null }, { tipo: 'usuario', tenant_id: '' }, { tipo: 'outro', tenant_id: ATIVA }]) expect(contaDaLinha(l)).toBeNull();
   });
 });
+
+describe('2A-07: teto FIFO de sessões simultâneas por usuário no BKO', () => {
+  it('mantém no máximo MAX_SESSOES_SIMULTANEAS_BKO (3) famílias vivas no novo login e não revoga no refresh', async () => {
+    const { servico, repo, relogio } = await montar();
+    const logins: ResultadoLogin[] = [];
+    for (let i = 0; i < 4; i++) {
+      relogio.avancar(1_000);
+      const r = (await servico.entrar({ email: 'adm@exemplo.com', senha: SENHA_DE_TESTE })) as ResultadoLogin;
+      logins.push(r);
+    }
+    expect(logins[0]!.revogadas_familias).toBeUndefined();
+    expect(logins[1]!.revogadas_familias).toBeUndefined();
+    expect(logins[2]!.revogadas_familias).toBeUndefined();
+    expect(logins[3]!.revogadas_familias).toHaveLength(1);
+
+    const vivas = repo.sessoes.filter((s) => s.usuario_id === ADM && s.revogada_em === null);
+    expect(vivas).toHaveLength(3);
+    // A 1ª sessão foi revogada e falha no refresh; a 2ª..4ª continuam válidas e renováveis
+    await expect(servico.renovar(logins[0]!.refresh)).rejects.toMatchObject({ status: 401 });
+    const renovada2 = await servico.renovar(logins[1]!.refresh);
+    expect(renovada2.revogadas_familias).toBeUndefined();
+    expect(repo.sessoes.filter((s) => s.usuario_id === ADM && s.revogada_em === null)).toHaveLength(3);
+  });
+});

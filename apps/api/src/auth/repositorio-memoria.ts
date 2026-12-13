@@ -114,6 +114,26 @@ export class RepositorioAuthMemoria implements RepositorioAuth {
     return n;
   }
 
+  async revogarExcessoSessoes(tx: Transacao, usuarioId: string, manterMaximo: number, excetoFamilia: string, agora: Date) {
+    const porFamilia = new Map<string, number>();
+    const linhas = this.visivel(tx, this.sessoes);
+    for (const s of linhas) {
+      if (s.usuario_id !== usuarioId || s.revogada_em || s.expira_em <= agora || s.familia === excetoFamilia) continue;
+      const t = s.iniciada_em.getTime();
+      const atual = porFamilia.get(s.familia);
+      if (atual === undefined || t > atual) porFamilia.set(s.familia, t);
+    }
+    const ordenadas = [...porFamilia.entries()].sort((a, b) => b[1] - a[1] || (b[0] < a[0] ? -1 : b[0] > a[0] ? 1 : 0));
+    const revogar = new Set(ordenadas.slice(Math.max(0, manterMaximo)).map(([f]) => f));
+    if (revogar.size === 0) return [];
+    for (const s of linhas) {
+      if (s.usuario_id === usuarioId && !s.revogada_em && revogar.has(s.familia)) {
+        s.revogada_em = agora;
+      }
+    }
+    return [...revogar];
+  }
+
   async atualizarFotoPerfil(tx: Transacao, usuarioId: string, fotoDataUrl: string | null) {
     Object.assign(this.usuario(tx, usuarioId), { foto_data_url: fotoDataUrl });
   }

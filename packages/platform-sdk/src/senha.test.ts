@@ -52,9 +52,14 @@ describe('regra única de senha do ERP (RN-CORE-32 do FDV; T-0052, Alexandre 23/
     expect(regrasDescumpridas('ab1!')).toEqual(['caracteres']);
   });
 
-  it('espaço em branco não conta como caractere especial', () => {
-    expect(regrasDescumpridas('abcd 123')).toEqual(['especial']);
-    expect(regrasDescumpridas('abc\t1234')).toEqual(['especial']);
+  it('espaço em branco não conta como caractere especial nem como caractere útil e é proibido nas bordas', () => {
+    expect(regrasDescumpridas('abcd 1234')).toEqual(['especial']);
+    expect(regrasDescumpridas('abc\t12345')).toEqual(['especial']);
+    expect(regrasDescumpridas('abcdef!')).toEqual(['caracteres']);
+    expect(regrasDescumpridas(' abcdefg!')).toEqual(['caracteres']);
+    expect(regrasDescumpridas('abcdefg! ')).toEqual(['caracteres']);
+    expect(regrasDescumpridas('a      !')).toEqual(['caracteres']);
+    expect(regrasDescumpridas('   a   !   ')).toEqual(['caracteres']);
   });
 
   it('devolve os ids na ordem de REGRAS_SENHA', () => {

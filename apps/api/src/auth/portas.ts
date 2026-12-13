@@ -115,6 +115,11 @@ export interface RepositorioAuth {
   tocarSessao(tx: Transacao, familia: string, contarUso: boolean, limites: { ociosidadeMs: number; maximoMs: number }, agora: Date): Promise<ToqueSessao>;
   /** Revoga as sessões abertas do usuário, menos as da família `exceto` (`null` = todas); devolve quantas caíram. */
   revogarOutrasSessoes(tx: Transacao, usuarioId: string, exceto: string | null, agora: Date): Promise<number>;
+  /**
+   * 2A-07 (FIFO): mantém no máximo `manterMaximo` famílias vivas mais recentes (excluindo `excetoFamilia`) e revoga o
+   * excesso mais antigo, devolvendo os UUIDs de família revogados para invalidação do cache de 30s.
+   */
+  revogarExcessoSessoes?(tx: Transacao, usuarioId: string, manterMaximo: number, excetoFamilia: string, agora: Date): Promise<string[]>;
   /** Grava ou remove (null) a foto de perfil do próprio usuário (migração 0127, T-0171). */
   atualizarFotoPerfil?(tx: Transacao, usuarioId: string, fotoDataUrl: string | null): Promise<void>;
 }

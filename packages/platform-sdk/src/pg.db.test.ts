@@ -130,6 +130,32 @@ describe.skipIf(!PG_DISPONIVEL)('adaptadores PostgreSQL da plataforma', () => {
     await expect(app.comTenant(t1, (tx) => new OutboxPg().gravar(tx, e))).rejects.toThrow(/row-level security/);
   });
 
+  it('OutboxPg.gravarEmLote (A-2C-07): numera versões sequenciais por agregado em 1 lote e respeita RLS', async () => {
+    const outbox = new OutboxPg();
+    const [a1, a2] = [randomUUID(), randomUUID()];
+    const eventoLote = (tenant: string, agregado: string, seq: number) =>
+      criarEvento({ nome: 'cadastros.produto.alterado@1', tenant_id: tenant, agregado_id: agregado, ator: 'sistema', request_id: `r-lote-${seq}`, payload: { seq } }, new Date());
+    // Pré-semeia 1 evento em a1 para garantir que soma sobre o máximo existente no banco
+    expect(await app.comTenant(t1, (tx) => outbox.gravar(tx, eventoLote(t1, a1, 0)))).toBe(1);
+    const versoes = await app.comTenant(t1, (tx) =>
+      outbox.gravarEmLote(tx, [
+        eventoLote(t1, a1, 1),
+        eventoLote(t1, a2, 2),
+        eventoLote(t1, a1, 3),
+        eventoLote(t1, a2, 4),
+      ]),
+    );
+    expect(versoes).toEqual([2, 1, 3, 2]);
+    const r1 = await b.admin.query<{ versao: string }>('SELECT versao FROM plataforma.evento WHERE tenant_id = $1 AND agregado_id = $2 ORDER BY versao', [t1, a1]);
+    expect(r1.rows.map((r) => Number(r.versao))).toEqual([1, 2, 3]);
+    const r2 = await b.admin.query<{ versao: string }>('SELECT versao FROM plataforma.evento WHERE tenant_id = $1 AND agregado_id = $2 ORDER BY versao', [t1, a2]);
+    expect(r2.rows.map((r) => Number(r.versao))).toEqual([1, 2]);
+    // Tenant alheio em lote também é bloqueado pela RLS
+    await expect(
+      app.comTenant(t1, (tx) => outbox.gravarEmLote(tx, [eventoLote(t1, a1, 5), eventoLote(t2, a1, 6)])),
+    ).rejects.toThrow(/row-level security/);
+  });
+
   it('fila de trabalho é idempotente por external_id; o mesmo external_id noutro tipo é conflito', async () => {
     const fila = new FilaDeTrabalhosPg();
     const pedido = { tipo: 'cadastros.consultar_ie', tenant_id: t1, payload: { uf: 'AM' }, external_id: 'ie-1' };
