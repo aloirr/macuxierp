@@ -14,6 +14,7 @@ import {
   type PosicaoOperacionalPedido,
   type StatusPedido,
 } from '../contracts';
+import { evitarDuploAjusteCabecalho } from './ajuste';
 import { possiveis, TERMINAIS, validarTransicao } from './transicao';
 
 /**
@@ -506,8 +507,8 @@ export function resolverCorpoPedidoRest(
     financeiroPctBp = bp;
   }
 
-  const descontoValorCentavos = corpo.desconto_valor_centavos > 0 ? corpo.desconto_valor_centavos : (corpo.desconto_valor_cents ?? 0);
-  const acrescimoValorCentavos = corpo.acrescimo_valor_centavos > 0 ? corpo.acrescimo_valor_centavos : (corpo.acrescimo_valor_cents ?? 0);
+  let descontoValorCentavos = corpo.desconto_valor_centavos > 0 ? corpo.desconto_valor_centavos : (corpo.desconto_valor_cents ?? 0);
+  let acrescimoValorCentavos = corpo.acrescimo_valor_centavos > 0 ? corpo.acrescimo_valor_centavos : (corpo.acrescimo_valor_cents ?? 0);
 
   let enderecoEntrega: EnderecoEntrega | null = null;
   let enderecoEntregaId = corpo.endereco_entrega_id;
@@ -576,6 +577,37 @@ export function resolverCorpoPedidoRest(
   const emitidoEm = corpo.emitido_em ?? (corpo.criado_em ? new Date(corpo.criado_em).toISOString() : undefined);
   const aprovadoOrigemEm = corpo.aprovado_origem_em ?? (corpo.aprovado_em ? new Date(corpo.aprovado_em).toISOString() : null);
   const totalInf = corpo.total_informado_centavos ?? corpo.total_informado_cents ?? corpo.total_cents ?? undefined;
+  const totalInfEfetivo =
+    totalInf ??
+    (itensResolvidos.length > 0 && itensResolvidos.every((i) => i.total_informado_centavos !== undefined)
+      ? itensResolvidos.reduce((s, i) => s + (i.total_informado_centavos as number), 0)
+      : undefined);
+  let ajusteEm = corpo.ajuste_em;
+  if (totalInfEfetivo !== undefined && itensResolvidos.every((i) => i.preco_unitario_centavos !== null)) {
+    const ajusteResolvido = evitarDuploAjusteCabecalho(
+      itensResolvidos.map((i, idx) => ({
+        sequencia: i.sequencia ?? idx + 1,
+        quantidade: i.quantidade,
+        preco_unitario_centavos: i.preco_unitario_centavos as number,
+        desconto_centavos: i.desconto_centavos,
+        ...(i.total_informado_centavos !== undefined ? { total_informado_centavos: i.total_informado_centavos } : {}),
+      })),
+      {
+        desconto_pct_bp: descontoPctBp,
+        acrescimo_pct_bp: acrescimoPctBp,
+        desconto_valor_centavos: descontoValorCentavos,
+        acrescimo_valor_centavos: acrescimoValorCentavos,
+        ajuste_em: ajusteEm,
+        financeiro_pct_bp: financeiroPctBp ?? 0,
+      },
+      totalInfEfetivo,
+    );
+    descontoPctBp = ajusteResolvido.desconto_pct_bp;
+    acrescimoPctBp = ajusteResolvido.acrescimo_pct_bp;
+    descontoValorCentavos = ajusteResolvido.desconto_valor_centavos;
+    acrescimoValorCentavos = ajusteResolvido.acrescimo_valor_centavos;
+    ajusteEm = ajusteResolvido.ajuste_em;
+  }
   const frete: Frete | null = corpo.frete
     ? { modalidade: corpo.frete.modalidade, transportadora: corpo.frete.transportadora ?? null }
     : null;
@@ -604,7 +636,7 @@ export function resolverCorpoPedidoRest(
       acrescimo_pct_bp: acrescimoPctBp,
       desconto_valor_centavos: descontoValorCentavos,
       acrescimo_valor_centavos: acrescimoValorCentavos,
-      ajuste_em: corpo.ajuste_em,
+      ajuste_em: ajusteEm,
       itens: itensResolvidos,
     },
   };

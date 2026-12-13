@@ -21,7 +21,7 @@ import { criarAmbiente, sessaoDe } from './apoio-teste';
 import { criarExecutorRest } from './apoio-teste-rest';
 import { IDS, pedidoManual, prepararCadastros } from './fixtures-teste';
 import { criarPluginPedido, criarRotasApiRest, dependenciasDeProducao } from './index';
-import { CadastrosMemoria } from './memoria';
+import { CadastrosMemoria, ResolvedorChavesMemoria } from './memoria';
 import { repositorioSql } from './sql';
 
 const AGORA = new Date('2026-12-04T12:30:00.000Z');
@@ -36,8 +36,10 @@ describe.skipIf(!PG_DISPONIVEL)('API REST Central /v1/pedidos em PostgreSQL real
   let tenantB: string;
   let tenantSemLicenca: string;
   const cad = new CadastrosMemoria();
+  const resolvedorChaves = new ResolvedorChavesMemoria();
   let notaEmAutorizacao = false;
   const deps = dependenciasDeProducao(cad, {
+    resolvedorChaves,
     notas: {
       temNotaEmAutorizacao: async () => notaEmAutorizacao,
       notasAutorizadas: async () => [],
@@ -414,6 +416,39 @@ describe.skipIf(!PG_DISPONIVEL)('API REST Central /v1/pedidos em PostgreSQL real
       itens_cortados: itensCortados,
     });
 
+    // Regressão 2B-05: POST /v1/pedidos/:id/retorno publica evento na outbox (plataforma.evento) na mesma transação
+    const eventosRetorno = await admin(
+      "SELECT nome, payload FROM plataforma.evento WHERE agregado_id = $1 AND nome = 'pedido.pedido.retorno_operacional@1' ORDER BY versao",
+      [criado.corpo.id],
+    );
+    expect(eventosRetorno).toHaveLength(1);
+    expect(eventosRetorno[0]?.payload?.payload).toMatchObject({
+      pedido_id: criado.corpo.id,
+      status: 'aprovado',
+      posicao_operacional: 'bloqueado_credito',
+      posicao_operacional_anterior: null,
+      criticas,
+      itens_cortados: itensCortados,
+    });
+
+    // Segunda atualização operacional publica novo evento preservando posicao_operacional_anterior e listas gravadas
+    const segunda = await chamarRest(T, 'POST', '/pedidos/ext:PG-RET-OP-1/retorno', {
+      corpo: { posicao_operacional: 'em_separacao' },
+    });
+    expect(segunda.status).toBe(200);
+    const eventosAposSegunda = await admin(
+      "SELECT nome, payload FROM plataforma.evento WHERE agregado_id = $1 AND nome = 'pedido.pedido.retorno_operacional@1' ORDER BY versao",
+      [criado.corpo.id],
+    );
+    expect(eventosAposSegunda).toHaveLength(2);
+    expect(eventosAposSegunda[1]?.payload?.payload).toMatchObject({
+      pedido_id: criado.corpo.id,
+      posicao_operacional: 'em_separacao',
+      posicao_operacional_anterior: 'bloqueado_credito',
+      criticas,
+      itens_cortados: itensCortados,
+    });
+
     // T-0224: POST /v1/pedidos/simular-impostos sobre o mesmo ambiente autenticado
     const sim = await chamarRest(T, 'POST', '/pedidos/simular-impostos', {
       corpo: {
@@ -443,4 +478,103 @@ describe.skipIf(!PG_DISPONIVEL)('API REST Central /v1/pedidos em PostgreSQL real
       total_com_impostos_cents: 112_840,
     });
   });
+
+  it('2B-00 (RN-PED-10/11): POST /v1/pedidos FDV em Postgres real fecha com divergencia 0 (formato limpo e legado já rateado, desconto e acréscimo)', async () => {
+    const T = await criarTenant(efemero.admin, 'rest-pedido-2b00', ['core', 'cadastros', 'pedido']);
+    resolvedorChaves.registrar('cliente', 'CLI-2B00', IDS.cliente);
+    resolvedorChaves.registrar('vendedor', 'VEN-2B00', IDS.vendedor);
+    resolvedorChaves.registrar('filial', 'FIL-2B00', IDS.filial);
+    resolvedorChaves.registrar('prazo_pagamento', 'COND-2B00', IDS.condicao30);
+    resolvedorChaves.registrar('produto', 'PROD-2B00-1', IDS.produto1);
+    resolvedorChaves.registrar('produto', 'PROD-2B00-2', IDS.produto2);
+
+    // 1) Formato limpo: 3% de desconto no item 1 (900) + 2% de desconto no cabeçalho (782) -> total = 38317, divergência = null (0)
+    const uuidLimpo = '11111111-1111-4111-8111-2b0000000001';
+    const rLimpo = await chamarRest(T, 'POST', '/pedidos', {
+      cabecalhos: { 'idempotency-key': '2b00-limpo-desc' },
+      corpo: {
+        external_id: uuidLimpo,
+        pedido_uuid: uuidLimpo,
+        cliente_external_id: 'CLI-2B00',
+        vendedor_external_id: 'VEN-2B00',
+        condicao_pagamento_erp: 'COND-2B00',
+        filial: { external_id: 'FIL-2B00' },
+        desconto_pct: 2,
+        total_cents: 38_317,
+        itens: [
+          { sequencia: 1, produto_external_id: 'PROD-2B00-1', quantidade: 2, preco_unitario_cents: 15_000, desconto_cents: 900, total_cents: 28_518 },
+          { sequencia: 2, produto_external_id: 'PROD-2B00-2', quantidade: 3, preco_unitario_cents: 3333, desconto_cents: 0, total_cents: 9799 },
+        ],
+      },
+    });
+    expect(rLimpo.status).toBe(201);
+    expect(rLimpo.corpo).toMatchObject({
+      total_centavos: 38_317,
+      total_informado_centavos: 38_317,
+      divergencia_total_centavos: null,
+    });
+    expect(rLimpo.corpo.itens.map((i: { total_centavos: number; desconto_liquido_centavos: number }) => [i.total_centavos, i.desconto_liquido_centavos])).toEqual([
+      [28_518, 1482],
+      [9799, 200],
+    ]);
+
+    // 2) Payload legado do FDV (cabeçalho de 2% já embutido em itens[].desconto_cents: 1482 e 200) -> não reaplica os 2%
+    const uuidLegado = '11111111-1111-4111-8111-2b0000000002';
+    const rLegado = await chamarRest(T, 'POST', '/pedidos', {
+      cabecalhos: { 'idempotency-key': '2b00-legado-desc' },
+      corpo: {
+        external_id: uuidLegado,
+        pedido_uuid: uuidLegado,
+        cliente_external_id: 'CLI-2B00',
+        vendedor_external_id: 'VEN-2B00',
+        condicao_pagamento_erp: 'COND-2B00',
+        filial: { external_id: 'FIL-2B00' },
+        desconto_pct: 2,
+        desconto_total_cents: 1682,
+        total_cents: 38_317,
+        itens: [
+          { sequencia: 1, produto_external_id: 'PROD-2B00-1', quantidade: 2, preco_unitario_cents: 15_000, desconto_cents: 1482, total_cents: 28_518 },
+          { sequencia: 2, produto_external_id: 'PROD-2B00-2', quantidade: 3, preco_unitario_cents: 3333, desconto_cents: 200, total_cents: 9799 },
+        ],
+      },
+    });
+    expect(rLegado.status).toBe(201);
+    expect(rLegado.corpo).toMatchObject({
+      total_centavos: 38_317,
+      total_informado_centavos: 38_317,
+      divergencia_total_centavos: null,
+    });
+    expect(rLegado.corpo.itens.map((i: { total_centavos: number; desconto_liquido_centavos: number }) => [i.total_centavos, i.desconto_liquido_centavos])).toEqual([
+      [28_518, 1482],
+      [9799, 200],
+    ]);
+
+    // 3) Formato limpo com acréscimo de 2% no cabeçalho + 3% de desconto no item 1 -> total = 39881, divergência = null (0)
+    const uuidAcresc = '11111111-1111-4111-8111-2b0000000003';
+    const rAcresc = await chamarRest(T, 'POST', '/pedidos', {
+      cabecalhos: { 'idempotency-key': '2b00-limpo-acresc' },
+      corpo: {
+        external_id: uuidAcresc,
+        pedido_uuid: uuidAcresc,
+        cliente_external_id: 'CLI-2B00',
+        vendedor_external_id: 'VEN-2B00',
+        condicao_pagamento_erp: 'COND-2B00',
+        filial: { external_id: 'FIL-2B00' },
+        acrescimo_pct: 2,
+        total_cents: 39_881,
+        itens: [
+          { sequencia: 1, produto_external_id: 'PROD-2B00-1', quantidade: 2, preco_unitario_cents: 15_000, desconto_cents: 900, total_cents: 29_682 },
+          { sequencia: 2, produto_external_id: 'PROD-2B00-2', quantidade: 3, preco_unitario_cents: 3333, desconto_cents: 0, total_cents: 10_199 },
+        ],
+      },
+    });
+    expect(rAcresc.status).toBe(201);
+    expect(rAcresc.corpo).toMatchObject({
+      total_centavos: 39_881,
+      total_informado_centavos: 39_881,
+      divergencia_total_centavos: null,
+    });
+    expect(rAcresc.corpo.itens.map((i: { total_centavos: number }) => i.total_centavos)).toEqual([29_682, 10_199]);
+  });
 });
+
