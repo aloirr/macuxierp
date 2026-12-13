@@ -18,7 +18,7 @@ name: CI
 #   governanca          EM PARALELO (sem needs): coord, guardiões, guardas de scripts/ci, donos do PR / por commit, brechas
 #                       do guardião v5 (T-0049), guardião ligado, agente do branch da nuvem e economia do Actions (ADR 0045).
 #                       No push, calcula a base sozinha (o mesmo escopo.mjs, segundos) para os donos por commit e o trailer.
-#   estatico            matriz parte: verificar (lint, fronteiras, typecheck) | build (se o web foi
+#   estatico            matriz parte: verificar (lint, fronteiras) | typecheck | build (se o web foi
 #                       afetado: build do BKO, com cache do .next; se o apps/conector existe e foi afetado: build do
 #                       Conector, T-0057 / ADR 0014 do cenário B; senão termina em segundos). O lint, o typecheck e os
 #                       testes do apps/conector entram pelo turbo e pelo escopo.mjs (apps/*), como os outros apps.
@@ -257,24 +257,24 @@ jobs:
     if: ${{ !cancelled() && contains(needs.escopo.outputs.jobs, '"estatico"') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # verificar = lint, fronteiras e typecheck; build = BKO, só se o web foi afetado, e Conector, só se o apps/conector
+    # verificar = lint, fronteiras; typecheck isolado; build = BKO, só se o web foi afetado, e Conector, só se o apps/conector
     # existe e foi afetado (senão nenhum passo roda e a parte termina verde em segundos). Em paralelo: o relógio é o da
     # parte mais lenta.
     strategy:
       fail-fast: false
       matrix:
-        parte: [verificar, build]
+        parte: [verificar, typecheck, build]
     steps:
       - uses: actions/checkout@v4
-        if: ${{ matrix.parte == 'verificar' || needs.escopo.outputs.build == 'true' || needs.escopo.outputs.build_conector == 'true' }}
+        if: ${{ matrix.parte != 'build' || needs.escopo.outputs.build == 'true' || needs.escopo.outputs.build_conector == 'true' }}
         with:
           ref: ${{ inputs.sha }}
 
-      # Cache do turbo só na parte verificar (o build chama o next e o expo direto, fora do turbo).
+      # Cada executor salva uma chave própria. O build usa os caches das ferramentas.
       - uses: ./.github/actions/preparar
-        if: ${{ matrix.parte == 'verificar' || needs.escopo.outputs.build == 'true' || needs.escopo.outputs.build_conector == 'true' }}
+        if: ${{ matrix.parte != 'build' || needs.escopo.outputs.build == 'true' || needs.escopo.outputs.build_conector == 'true' }}
         with:
-          cache-turbo: ${{ matrix.parte == 'verificar' && 'estatico' || '' }}
+          cache-turbo: ${{ matrix.parte != 'build' && format('estatico-{0}', matrix.parte) || '' }}
 
       # lint da raiz inclui tests/ (//#lint:tests); --continue: todos os pacotes rodam e todas as falhas aparecem.
       # FILTRO vazio = todos os pacotes; senão os afetados e o tests/ da raiz (--filter=//).
@@ -291,15 +291,15 @@ jobs:
 
       # --concurrency=2: sem o limite, os tsc em paralelo estouram a memória do runner (7 GB) e travam (R-20261120-155015).
       - name: typecheck
-        if: ${{ !cancelled() && matrix.parte == 'verificar' }}
+        if: ${{ matrix.parte == 'typecheck' }}
         env:
           FILTRO: ${{ needs.escopo.outputs.filtro_typecheck }}
         run: pnpm exec turbo run typecheck typecheck:tests --continue --concurrency=2 $FILTRO
 
       - uses: ./.github/actions/salvar-turbo
-        if: ${{ !cancelled() && matrix.parte == 'verificar' }}
+        if: ${{ !cancelled() && matrix.parte != 'build' }}
         with:
-          cache-turbo: estatico
+          cache-turbo: ${{ format('estatico-{0}', matrix.parte) }}
 
       # Cache incremental do next build (o próprio Next valida cada entrada).
       - uses: actions/cache@v4
