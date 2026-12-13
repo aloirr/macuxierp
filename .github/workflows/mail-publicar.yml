@@ -1,9 +1,10 @@
 name: mail — publicar
 
-# Deploy independente do contêiner satélite Macuxi Mail (`https://mail.macuxifdv.com.br`, ADR 0029 + Caminho 2 S3).
-# - Gera a imagem macuxierp-mail com cache BuildKit GHA, exporta em .tar.zst para o S3 privado
-#   (`releases/mail/<versao>/<sha40>/`) e atualiza na VM via `docker load` + `compose.mail.yml` sob
-#   `flock /var/lock/macuxi-producao-vm.lock`, ZERO GitHub/GHCR na VM e sem reiniciar API/Web/Worker nem FDV.
+# Deploy independente do contêiner satélite Macuxi Mail (`https://mail.macuxifdv.com.br`, ADR 0029 + ADR 0046 + Caminho 2 S3).
+# - Confere CI verde (`ci-ok`) no SHA e issue de aprovação explícita por `aloirr` antes de publicar.
+# - Gera a imagem macuxierp-mail com cache BuildKit GHA, exporta em .tar.zst para staging S3, assina manifesto Ed25519
+#   no job de PRODUCAO promovendo para releases S3, verifica assinatura offline em `/etc/macuxi/pacote-ed25519.pub`
+#   antes de `docker load` e aplica na VM sob `flock /var/lock/macuxi-producao-vm.lock` com rollback automático.
 
 on:
   workflow_dispatch:
@@ -13,6 +14,10 @@ on:
         type: string
         required: false
         default: ''
+      issue_aprovacao:
+        description: 'Número da issue de aprovação assinada por aloirr (trava ADR 0046)'
+        type: string
+        required: true
 
 permissions: {}
 
@@ -26,32 +31,40 @@ defaults:
 
 jobs:
   pacote:
-    name: build macuxierp-mail e pacote offline .tar.zst no S3
+    name: validar CI/aprovação e gerar pacote macuxierp-mail em staging S3
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
       contents: read
+      checks: read
+      issues: read
       id-token: write
     outputs:
       sha: ${{ steps.meta.outputs.sha }}
       versao: ${{ steps.meta.outputs.versao }}
-      prefixo: ${{ steps.s3.outputs.prefixo }}
+      issue_numero: ${{ steps.meta.outputs.issue_numero }}
+      staging: ${{ steps.s3.outputs.staging }}
+      img_digest: ${{ steps.s3.outputs.img_digest }}
+      pacote_sha256: ${{ steps.s3.outputs.pacote_sha256 }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
 
-      - name: conferir ref e metadados
+      - name: conferir ref, CI verde no SHA e issue de aprovação explícita (ADR 0046)
         id: meta
         env:
           INPUT_VERSAO: ${{ inputs.versao }}
+          INPUT_ISSUE: ${{ inputs.issue_aprovacao }}
           REF_ATUAL: ${{ github.ref }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
         run: |
           if [ "$REF_ATUAL" != "refs/heads/main" ]; then
             echo "::error::mail — publicar deve ser disparado apenas a partir do branch main (recebido: $REF_ATUAL)"
             exit 1
           fi
-          for f in Dockerfile.mail compose.mail.yml scripts/deploy/producao/implantar-mail.sh; do
+          for f in Dockerfile.mail compose.mail.yml scripts/deploy/producao/implantar-mail.sh scripts/deploy/producao/manifesto-pacote.mjs; do
             test -f "$f" || { echo "::error::$f ausente"; exit 1; }
           done
           SHA="$(git rev-parse HEAD)"
@@ -60,8 +73,54 @@ jobs:
             echo "::error::versão inválida"
             exit 1
           fi
+          if ! [[ "$INPUT_ISSUE" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::issue_aprovacao deve ser um número inteiro positivo (recebido: $INPUT_ISSUE)"
+            exit 1
+          fi
+
+          # Exige CI verde (`ci-ok`) no commit HEAD antes de construir pacote de produção
+          CHECKS_JSON="$(gh api "repos/${REPO}/commits/${SHA}/check-runs" --paginate)"
+          node -e '
+            const data = JSON.parse(process.argv[1]);
+            const runs = Array.isArray(data.check_runs) ? data.check_runs : [];
+            const ok = runs.some((r) => r.name === "ci-ok" && r.status === "completed" && r.conclusion === "success");
+            if (!ok) {
+              console.error("::error::check ci-ok ausente ou não aprovado no commit " + process.argv[2]);
+              process.exit(1);
+            }
+          ' "$CHECKS_JSON" "$SHA"
+
+          # Trava explícita: exige issue de aprovação com rótulo trava-deploy/aprovado e comentário de aloirr
+          ISSUE_JSON="$(gh api "repos/${REPO}/issues/${INPUT_ISSUE}")"
+          COMMENTS_JSON="$(gh api "repos/${REPO}/issues/${INPUT_ISSUE}/comments" --paginate)"
+          node -e '
+            const issue = JSON.parse(process.argv[1]);
+            const comments = JSON.parse(process.argv[2]);
+            const versao = process.argv[3];
+            const sha = process.argv[4];
+            if (issue.pull_request) { console.error("::error::issue_aprovacao não pode ser pull request"); process.exit(1); }
+            const labels = (issue.labels || []).map((l) => (typeof l === "string" ? l : l.name));
+            if (!labels.includes("trava-deploy") && !labels.includes("aprovado")) {
+              console.error("::error::issue #" + issue.number + " sem rótulo trava-deploy ou aprovado");
+              process.exit(1);
+            }
+            const textoAlvo = `aprovado ${versao}`.toLowerCase();
+            const aprovado = (Array.isArray(comments) ? comments : []).some((c) => {
+              if (String(c?.user?.login || "").toLowerCase() !== "aloirr") return false;
+              const linhas = String(c?.body || "").split(/\r?\n/).map((l) => l.replace(/[*_`]/g, "").replace(/[.!\s]+$/, "").trim().toLowerCase());
+              const temVersao = linhas.includes(textoAlvo);
+              const temSha = String(c?.body || "").toLowerCase().includes(sha.toLowerCase()) || String(issue?.body || "").toLowerCase().includes(sha.toLowerCase());
+              return temVersao && temSha;
+            });
+            if (!aprovado) {
+              console.error("::error::aprovação explícita de aloirr para " + versao + " (" + sha + ") ausente na issue #" + issue.number);
+              process.exit(1);
+            }
+          ' "$ISSUE_JSON" "$COMMENTS_JSON" "$VERSAO" "$SHA"
+
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
           echo "versao=$VERSAO" >> "$GITHUB_OUTPUT"
+          echo "issue_numero=$INPUT_ISSUE" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@v3
 
@@ -83,7 +142,7 @@ jobs:
           aws-region: sa-east-1
           role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
 
-      - name: empacotar .tar.zst + SHA256SUMS e enviar para o S3
+      - name: empacotar .tar.zst + SHA256SUMS em staging S3
         id: s3
         env:
           VERSAO: ${{ steps.meta.outputs.versao }}
@@ -93,14 +152,19 @@ jobs:
           command -v zstd >/dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq zstd; }
           OUT="$RUNNER_TEMP/mail-pkg"
           mkdir -p "$OUT"
+          IMG_DIGEST="$(docker image inspect --format='{{.Id}}' "macuxierp-mail:${VERSAO}")"
+          [ -n "$IMG_DIGEST" ] || { echo "::error::digest da imagem macuxierp-mail:${VERSAO} indisponível"; exit 1; }
           docker save "macuxierp-mail:${VERSAO}" | zstd -T0 -3 -f -q -o "$OUT/macuxierp-mail-${VERSAO}.tar.zst"
           (cd "$OUT" && sha256sum "macuxierp-mail-${VERSAO}.tar.zst" > SHA256SUMS)
-          PREFIXO="s3://${S3_BUCKET}/releases/mail/${VERSAO}/${SHA}/"
-          aws s3 cp --recursive "$OUT/" "$PREFIXO" --only-show-errors
-          echo "prefixo=$PREFIXO" >> "$GITHUB_OUTPUT"
+          PACOTE_SHA256="$(sha256sum "$OUT/macuxierp-mail-${VERSAO}.tar.zst" | awk '{print $1}')"
+          STAGING="s3://${S3_BUCKET}/staging/mail/${VERSAO}/${SHA}/"
+          aws s3 cp --recursive "$OUT/" "$STAGING" --only-show-errors
+          echo "staging=$STAGING" >> "$GITHUB_OUTPUT"
+          echo "img_digest=$IMG_DIGEST" >> "$GITHUB_OUTPUT"
+          echo "pacote_sha256=$PACOTE_SHA256" >> "$GITHUB_OUTPUT"
 
   deploy:
-    name: deploy satélite macuxierp-mail offline via S3 (sem reiniciar ERP nem FDV)
+    name: assinar manifesto Ed25519, promover S3 e implantar na VM com rollback
     needs: pacote
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -109,10 +173,15 @@ jobs:
       url: https://mail.macuxifdv.com.br
     permissions:
       contents: read
+      id-token: write
     env:
       VERSAO: ${{ needs.pacote.outputs.versao }}
       SHA: ${{ needs.pacote.outputs.sha }}
-      PREFIXO: ${{ needs.pacote.outputs.prefixo }}
+      ISSUE_NUMERO: ${{ needs.pacote.outputs.issue_numero }}
+      STAGING_PREFIXO: ${{ needs.pacote.outputs.staging }}
+      IMG_DIGEST: ${{ needs.pacote.outputs.img_digest }}
+      PACOTE_SHA256: ${{ needs.pacote.outputs.pacote_sha256 }}
+      S3_BUCKET: macuxi-pacotes-offline-883332786767
     steps:
       - uses: actions/checkout@v4
         with:
@@ -122,18 +191,59 @@ jobs:
             scripts/deploy/producao
             .github/scripts
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: credenciais AWS S3 (promoção staging -> releases)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-region: sa-east-1
+          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+
       - name: secrets do environment presentes (só os nomes)
         env:
           PROD_SSH_KEY: ${{ secrets.PROD_SSH_KEY }}
           PROD_HOST: ${{ secrets.PROD_HOST }}
           PROD_USER: ${{ secrets.PROD_USER }}
+          MACUXI_PACOTE_ED25519_PRIV: ${{ secrets.MACUXI_PACOTE_ED25519_PRIV }}
         run: |
           falta=()
-          for n in PROD_SSH_KEY PROD_HOST PROD_USER; do
+          for n in PROD_SSH_KEY PROD_HOST PROD_USER MACUXI_PACOTE_ED25519_PRIV; do
             [ -n "${!n}" ] || falta+=("$n")
           done
           [ ${#falta[@]} -eq 0 ] || { echo "::error::faltam secrets no environment PRODUCAO: ${falta[*]}"; exit 1; }
           [[ "$PROD_USER" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || { echo "::error::PROD_USER inválido"; exit 1; }
+
+      - name: assinar manifesto Ed25519 e promover pacote para releases/mail/
+        id: release
+        env:
+          MACUXI_PACOTE_ED25519_PRIV: ${{ secrets.MACUXI_PACOTE_ED25519_PRIV }}
+        run: |
+          WORK="$RUNNER_TEMP/mail-release"
+          mkdir -p "$WORK"
+          aws s3 cp "${STAGING_PREFIXO}SHA256SUMS" "$WORK/SHA256SUMS" --only-show-errors
+          DIGESTS_JSON="$(node -e "console.log(JSON.stringify({'macuxierp-mail': process.argv[1]}))" "$IMG_DIGEST")"
+          node scripts/deploy/producao/manifesto-pacote.mjs assinar \
+            --produto mail \
+            --versao "$VERSAO" \
+            --sha "$SHA" \
+            --pacote-arquivo "macuxierp-mail-${VERSAO}.tar.zst" \
+            --pacote-sha256 "$PACOTE_SHA256" \
+            --sha256sums-interno "$WORK/SHA256SUMS" \
+            --imagens-digests "$DIGESTS_JSON" \
+            --mail-incluido true \
+            --migracao-head "mail-sem-migracao" \
+            --issue-numero "$ISSUE_NUMERO" \
+            --aprovado-por aloirr \
+            --saida-manifesto "$WORK/manifesto.json" \
+            --saida-sig "$WORK/manifesto.json.sig"
+          RELEASE_PREFIXO="s3://${S3_BUCKET}/releases/mail/${VERSAO}/${SHA}/"
+          aws s3 cp "${STAGING_PREFIXO}macuxierp-mail-${VERSAO}.tar.zst" "${RELEASE_PREFIXO}macuxierp-mail-${VERSAO}.tar.zst" --only-show-errors
+          aws s3 cp "$WORK/SHA256SUMS" "${RELEASE_PREFIXO}SHA256SUMS" --only-show-errors
+          aws s3 cp "$WORK/manifesto.json" "${RELEASE_PREFIXO}manifesto.json" --only-show-errors
+          aws s3 cp "$WORK/manifesto.json.sig" "${RELEASE_PREFIXO}manifesto.json.sig" --only-show-errors
+          echo "prefixo=$RELEASE_PREFIXO" >> "$GITHUB_OUTPUT"
 
       - name: chave SSH
         env:
@@ -166,21 +276,29 @@ jobs:
           printf 'Host prod\n  HostName %s\n  HostKeyAlias macuxierp-prod\n  HostKeyAlgorithms ssh-ed25519\n  CheckHostIP no\n  UpdateHostKeys no\n  IdentityFile ~/.ssh/prod\n  IdentitiesOnly yes\n  BatchMode yes\n  StrictHostKeyChecking yes\n  ServerAliveInterval 30\n' "$HOST" > ~/.ssh/config
           chmod 600 ~/.ssh/config
 
-      - name: aplicar pacote S3 macuxierp-mail sob flock (zero GitHub na VM)
+      - name: verificar Ed25519 offline, aplicar pacote S3 sob flock com rollback automático
         env:
           USUARIO: ${{ secrets.PROD_USER }}
+          PREFIXO: ${{ steps.release.outputs.prefixo }}
         run: |
-          scp -q -o User="$USUARIO" compose.mail.yml prod:/tmp/compose.mail.yml
+          scp -q -o User="$USUARIO" compose.mail.yml scripts/deploy/producao/manifesto-pacote.mjs prod:/tmp/
           ssh -l "$USUARIO" prod "PREFIXO='$PREFIXO' VERSAO='$VERSAO' bash -s" <<'REMOTO'
           set -euo pipefail
           TMP="$(mktemp -d)"
-          trap 'sudo rm -rf "$TMP"' EXIT
+          trap 'sudo rm -rf "$TMP" /tmp/compose.mail.yml /tmp/manifesto-pacote.mjs' EXIT
           sudo aws s3 cp "${PREFIXO}macuxierp-mail-${VERSAO}.tar.zst" "$TMP/macuxierp-mail-${VERSAO}.tar.zst" --only-show-errors
           sudo aws s3 cp "${PREFIXO}SHA256SUMS" "$TMP/SHA256SUMS" --only-show-errors
+          sudo aws s3 cp "${PREFIXO}manifesto.json" "$TMP/manifesto.json" --only-show-errors
+          sudo aws s3 cp "${PREFIXO}manifesto.json.sig" "$TMP/manifesto.json.sig" --only-show-errors
           (cd "$TMP" && sudo sha256sum -c SHA256SUMS)
+          sudo node /tmp/manifesto-pacote.mjs verificar \
+            --manifesto "$TMP/manifesto.json" \
+            --sig "$TMP/manifesto.json.sig" \
+            --chave-publica /etc/macuxi/pacote-ed25519.pub \
+            --pacote "$TMP/macuxierp-mail-${VERSAO}.tar.zst" \
+            --sha256sums-interno "$TMP/SHA256SUMS" \
+            --produto mail
           sudo zstd -dc "$TMP/macuxierp-mail-${VERSAO}.tar.zst" | sudo docker load
-          sudo install -m 644 /tmp/compose.mail.yml /opt/macuxierp/compose.mail.yml
-          rm -f /tmp/compose.mail.yml
           SOCK_GRP="$(getent group docker >/dev/null 2>&1 && echo docker || echo root)"
           sudo touch /var/lock/macuxi-producao-vm.lock
           sudo chown "root:$SOCK_GRP" /var/lock/macuxi-producao-vm.lock
@@ -189,8 +307,12 @@ jobs:
           set -euo pipefail
           cd /opt/macuxierp
           umask 027
-          printf 'MACUXIERP_IMAGEM_MAIL=macuxierp-mail:%s\nMACUXIERP_VERSAO_MAIL=%s\n' "$VERSAO" "$VERSAO" > imagens.mail.env
-          chmod 640 imagens.mail.env
+          [ -f imagens.mail.env ] && cp -a imagens.mail.env imagens.mail.env.bak || rm -f imagens.mail.env.bak
+          [ -f compose.mail.yml ] && cp -a compose.mail.yml compose.mail.yml.bak || rm -f compose.mail.yml.bak
+          install -m 644 /tmp/compose.mail.yml /opt/macuxierp/compose.mail.yml
+          printf 'MACUXIERP_IMAGEM_MAIL=macuxierp-mail:%s\nMACUXIERP_VERSAO_MAIL=%s\n' "$VERSAO" "$VERSAO" > imagens.mail.env.tmp
+          chmod 640 imagens.mail.env.tmp
+          mv -f imagens.mail.env.tmp imagens.mail.env
           MAIL_COMPOSE=(-f compose.mail.yml)
           if [ -f compose.mail.standalone.yml ]; then
             MAIL_COMPOSE+=(-f compose.mail.standalone.yml)
@@ -210,9 +332,34 @@ jobs:
           fi
           ENV_ARGS=(--env-file .env --env-file gerados.env --env-file imagens.mail.env)
           [ -f banco.env ] && ENV_ARGS+=(--env-file banco.env)
-          docker rm -f macuxierp-mail macuxierp-macuxierp-mail-1 macuxierp-mail-macuxierp-mail-1 2>/dev/null || true
-          MACUXIERP_REDE_TUNEL="${MACUXIERP_REDE_TUNEL:-macuxierp_tunel}" \
-            docker compose --project-name macuxierp-mail "${MAIL_COMPOSE[@]}" "${ENV_ARGS[@]}" up -d --no-deps macuxierp-mail
+          subir_mail() {
+            docker rm -f macuxierp-mail macuxierp-macuxierp-mail-1 macuxierp-mail-macuxierp-mail-1 2>/dev/null || true
+            MACUXIERP_REDE_TUNEL="${MACUXIERP_REDE_TUNEL:-macuxierp_tunel}" \
+              docker compose --project-name macuxierp-mail "${MAIL_COMPOSE[@]}" "${ENV_ARGS[@]}" up -d --no-deps macuxierp-mail
+          }
+          rollback_mail() {
+            echo "[mail-publicar] falha de saúde — executando rollback automático de macuxierp-mail" >&2
+            [ -f compose.mail.yml.bak ] && mv -f compose.mail.yml.bak compose.mail.yml
+            if [ -f imagens.mail.env.bak ]; then
+              mv -f imagens.mail.env.bak imagens.mail.env
+              subir_mail || true
+            fi
+            exit 1
+          }
+          subir_mail || rollback_mail
+          PORTA_MAIL="${MACUXIERP_MAIL_PORTA_HOST:-8300}"
+          saude_ok=0
+          for i in $(seq 1 30); do
+            if node -e "fetch('http://127.0.0.1:${PORTA_MAIL}/saude').then(r=>r.json()).then(d=>{if(d.ok===true&&d.banco==='ok'&&d.versao===process.argv[1])process.exit(0);process.exit(1)}).catch(()=>process.exit(1))" "$VERSAO" >/dev/null 2>&1; then
+              saude_ok=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$saude_ok" != 1 ]; then
+            rollback_mail
+          fi
+          rm -f imagens.mail.env.bak compose.mail.yml.bak
           LOCKED
           REMOTO
 
@@ -233,3 +380,4 @@ jobs:
       - name: limpar a chave do runner
         if: ${{ always() }}
         run: rm -rf ~/.ssh/prod ~/.ssh/config ~/.ssh/known_hosts "$RUNNER_TEMP/chave-host"
+

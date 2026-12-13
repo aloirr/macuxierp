@@ -50,8 +50,8 @@ export function validarManifesto(m) {
   for (const campo of CAMPOS_OBRIGATORIOS) {
     if (!(campo in m)) throw new Error(`manifesto inválido: campo obrigatório ausente (${campo})`);
   }
-  if (m.produto !== 'erp' && m.produto !== 'fdv') {
-    throw new Error(`manifesto inválido: produto deve ser "erp" ou "fdv" (recebido: ${m.produto})`);
+  if (m.produto !== 'erp' && m.produto !== 'fdv' && m.produto !== 'mail') {
+    throw new Error(`manifesto inválido: produto deve ser "erp", "fdv" ou "mail" (recebido: ${m.produto})`);
   }
   if (typeof m.versao !== 'string' || !/^[A-Za-z0-9._-]+$/.test(m.versao)) {
     throw new Error(`manifesto inválido: versão inválida (${m.versao})`);
@@ -59,7 +59,7 @@ export function validarManifesto(m) {
   if (typeof m.sha !== 'string' || !HEX_40.test(m.sha)) {
     throw new Error(`manifesto inválido: sha deve ter 40 hex minúsculos (${m.sha})`);
   }
-  if (typeof m.pacote_arquivo !== 'string' || !/^macuxi(?:erp|fdv)-[A-Za-z0-9._-]+\.tar\.(?:zst|gz)$/.test(m.pacote_arquivo)) {
+  if (typeof m.pacote_arquivo !== 'string' || !/^macuxi(?:erp|fdv|erp-mail)-[A-Za-z0-9._-]+\.tar\.(?:zst|gz)$/.test(m.pacote_arquivo)) {
     throw new Error(`manifesto inválido: pacote_arquivo inválido (${m.pacote_arquivo})`);
   }
   if (typeof m.pacote_sha256 !== 'string' || !HEX_64.test(m.pacote_sha256)) {
