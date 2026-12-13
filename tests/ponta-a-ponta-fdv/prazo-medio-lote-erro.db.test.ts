@@ -195,7 +195,9 @@ describe.skipIf(!PG_DISPONIVEL)('T-0108 — prazo médio completado pela rotina 
 
     expect(duble.registro('fdv-a', 'prazo_pagamento', LEGADA.external_id)).toMatchObject({ prazo_medio_dias: 38, parcelas_dias: LEGADA.prazos });
     const final = await espelho(LEGADA.external_id);
-    expect(final).toMatchObject({ pendente: false, hash_confirmado: depois!.hash });
+    // RN-INF-11 + 2B-02: o envio pode normalizar `forma_external_id` para a forma já confirmada do mesmo código, atualizando `hash` no espelho antes do aceite.
+    expect(final).toMatchObject({ pendente: false, hash_confirmado: final!.hash });
+    expect(final!.hash).not.toBe(antes!.hash);
     const novo = (await lotesDePrazo()).find((l) => l.id === final!.ultimo_lote_envio_id)!;
     expect(novo.estado).toBe('concluido');
     expect((novo.corpo.registros as Linha[]).map((x) => x.external_id)).toContain(LEGADA.external_id);
