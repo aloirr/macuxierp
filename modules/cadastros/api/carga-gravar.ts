@@ -62,101 +62,235 @@ export async function aplicarIrmasDaForma(f: FormaDoLote, st: Estado): Promise<{
   return { erros, avisos: plano.avisos, aplicada };
 }
 
+/** Tamanho do bloco no fast-path com SAVEPOINT de bloco (1D-04): evita milhares de subtransações sequenciais no PostgreSQL. */
+const TAMANHO_BLOCO_CARGA = 100;
+
+/** Envolve `nomesMunicipios` num cache por lote para evitar N consultas repetidas ao publicar eventos de clientes/filiais (1D-04). */
+function comCacheNomesMunicipios(r: Repositorios): Repositorios {
+  const original = r.oficiais;
+  if (!original || typeof original.nomesMunicipios !== 'function') return r;
+  const cache = new Map<string, string | null>();
+  return {
+    ...r,
+    oficiais: {
+      ...original,
+      async nomesMunicipios(codigos: readonly string[]) {
+        const faltam: string[] = [];
+        for (const c of codigos) {
+          if (!cache.has(c)) faltam.push(c);
+        }
+        if (faltam.length > 0) {
+          const buscados = await original.nomesMunicipios(faltam);
+          for (const c of faltam) cache.set(c, buscados.get(c) ?? null);
+        }
+        const out = new Map<string, string>();
+        for (const c of codigos) {
+          const nome = cache.get(c);
+          if (typeof nome === 'string') out.set(c, nome);
+        }
+        return out;
+      },
+    },
+  };
+}
+
+/** 1D-04: pré-carrega os clientes existentes do bloco (por `external_id` e `documento`) numa única consulta SQL. */
+async function precarregarClientesDoBloco(st: Estado, bloco: readonly Linha[]): Promise<void> {
+  const buscar = st.r.clientes.buscarParaCarga;
+  if (!buscar) return;
+  const exts: string[] = [];
+  const docs: string[] = [];
+  for (const l of bloco as readonly LinhasCarga['cliente'][]) {
+    exts.push(l.external_id);
+    if (l.dados.documento) docs.push(l.dados.documento);
+  }
+  const existentes = await buscar.call(st.r.clientes, exts, docs);
+  const porExt = new Map<string, (typeof existentes)[number]>();
+  const porDoc = new Map<string, (typeof existentes)[number]>();
+  for (const cli of existentes) {
+    if (cli.external_id) porExt.set(cli.external_id, cli);
+    if (cli.documento && (!porDoc.has(cli.documento) || !cli.inativo)) porDoc.set(cli.documento, cli);
+  }
+  st.clientesCache = {
+    porExt,
+    porDoc,
+    carregadosExt: new Set(exts),
+    carregadosDoc: new Set(docs),
+  };
+}
+
 /**
  * Grava os itens na ordem D13 e fecha as contagens (`recusadas`). `lidas` já vem preenchida em cada `resultado`.
  * Depois de gravar, normaliza o cartão sem parcelas (RN-CAD-09) e avisa os preços sem desconto máximo (RN-CAD-11).
  */
 export async function gravarLinhas(st: Estado, itens: readonly ItemGravacao[], rel: DestinoErros): Promise<void> {
-  const { c, r } = st;
-  // ADR 0025 §1.4: o gatilho da 0098 grava a origem da troca de vendedor do cliente (carga de CSV ou entrada do Hub); só a carga leva o autor.
-  if (st.gravar && st.origemCarteira) await r.carteira.posicionar({ origem: st.origemCarteira, autor: st.origemCarteira === 'carga' ? c.sessao.usuario_id : undefined });
-  for (const entidade of ENTIDADES_CARGA) {
-    const a = itens.find((x) => x.entidade === entidade);
-    if (!a) continue;
-    if (entidade === 'catalogo_no') a.linhas = ordenarNosPaiPrimeiro(a.linhas as LinhasCarga['catalogo_no'][]);
-    await carregarReferencias(st, entidade, a.linhas);
-    const baixas = await baixasJaVinculadas(st, entidade, a.linhas);
-    const ref = conferirReferencias(entidade, a.linhas as never[], st.conhecidos, baixas) as { validas: Linha[]; erros: ErroLinha[] };
-    ref.erros.forEach((e) => rel.erroLinha(a.nome, e));
-    let linhas = ref.validas;
-    if (entidade === 'preco') {
-      const vig = conferirVigenciaDaTabela(linhas as LinhasCarga['preco'][]);
-      vig.forEach((e) => rel.erroLinha(a.nome, e));
-      const ruins = new Set(vig.map((e) => e.linha));
-      linhas = linhas.filter((l) => !ruins.has(l.linha));
-    }
-    const boas: Linha[] = [];
-    const avisos = new Set<string>();
-    const contar = (efeito: 'inserida' | 'atualizada' | 'sem_mudanca', n = 1) => {
-      if (efeito === 'inserida') a.resultado.inseridas += n;
-      else if (efeito === 'atualizada') a.resultado.atualizadas += n;
-      else a.resultado.sem_mudanca += n;
-    };
-    const executar = async (saida: Saida, numeros: number[], externo: string | undefined): Promise<boolean> => {
-      // Cliente com várias linhas (T-0058): o erro do cliente sai na 1ª linha dele; as outras linhas contam como recusadas.
-      const alvosDoErro = entidade === 'cliente' ? numeros.slice(0, 1) : numeros;
-      if ('erros' in saida) {
-        for (const e of saida.erros) for (const n of alvosDoErro) rel.erroLinha(a.nome, { ...e, linha: n });
-        return false;
+  const rOriginal = st.r;
+  const r = comCacheNomesMunicipios(rOriginal);
+  st.r = r;
+  try {
+    const { c } = st;
+    // ADR 0025 §1.4: o gatilho da 0098 grava a origem da troca de vendedor do cliente (carga de CSV ou entrada do Hub); só a carga leva o autor.
+    if (st.gravar && st.origemCarteira) await r.carteira.posicionar({ origem: st.origemCarteira, autor: st.origemCarteira === 'carga' ? c.sessao.usuario_id : undefined });
+    for (const entidade of ENTIDADES_CARGA) {
+      const a = itens.find((x) => x.entidade === entidade);
+      if (!a) continue;
+      if (entidade === 'catalogo_no') a.linhas = ordenarNosPaiPrimeiro(a.linhas as LinhasCarga['catalogo_no'][]);
+      await carregarReferencias(st, entidade, a.linhas);
+      const baixas = await baixasJaVinculadas(st, entidade, a.linhas);
+      const ref = conferirReferencias(entidade, a.linhas as never[], st.conhecidos, baixas) as { validas: Linha[]; erros: ErroLinha[] };
+      ref.erros.forEach((e) => rel.erroLinha(a.nome, e));
+      let linhas = ref.validas;
+      if (entidade === 'preco') {
+        const vig = conferirVigenciaDaTabela(linhas as LinhasCarga['preco'][]);
+        vig.forEach((e) => rel.erroLinha(a.nome, e));
+        const ruins = new Set(vig.map((e) => e.linha));
+        linhas = linhas.filter((l) => !ruins.has(l.linha));
       }
-      const parciais = saida.errosParciais ?? [];
-      parciais.forEach((e) => rel.erroLinha(a.nome, e));
-      const recusadasDoGrupo = new Set(parciais.map((e) => e.linha));
-      let id = saida.alvo?.id;
-      if (st.gravar && saida.aplicar) {
-        try {
-          const aplicar = saida.aplicar;
-          const novo = await r.carga.comSavepoint(() => aplicar());
-          if (typeof novo === 'string') id = novo;
-        } catch (e) {
-          const erro = erroDeExcecao(numeros[0] as number, e);
-          for (const n of alvosDoErro) rel.erroLinha(a.nome, { ...erro, linha: n });
+      const boas: Linha[] = [];
+      const avisos = new Set<string>();
+      const contar = (efeito: 'inserida' | 'atualizada' | 'sem_mudanca', n = 1) => {
+        if (efeito === 'inserida') a.resultado.inseridas += n;
+        else if (efeito === 'atualizada') a.resultado.atualizadas += n;
+        else a.resultado.sem_mudanca += n;
+      };
+      const executar = async (
+        saida: Saida,
+        numeros: number[],
+        externo: string | undefined,
+        destino: DestinoErros,
+        usarSavepoint: boolean,
+      ): Promise<boolean> => {
+        // Cliente com várias linhas (T-0058): o erro do cliente sai na 1ª linha dele; as outras linhas contam como recusadas.
+        const alvosDoErro = entidade === 'cliente' ? numeros.slice(0, 1) : numeros;
+        if ('erros' in saida) {
+          for (const e of saida.erros) for (const n of alvosDoErro) destino.erroLinha(a.nome, { ...e, linha: n });
           return false;
         }
-      } else if (saida.efeito === 'inserida') id = '';
-      const alvo = alvoCriado(entidade);
-      if (alvo && id !== undefined && externo !== undefined) st.ids[alvo].set(externo, id);
-      contar(saida.efeito, numeros.filter((n) => !recusadasDoGrupo.has(n)).length);
-      return true;
-    };
-    if (entidade === 'estoque') {
-      const porLinha = new Map(linhas.map((l) => [l.linha, l]));
-      for (const g of await planejarEstoque(linhas as LinhasCarga['estoque'][], st)) {
-        if (await executar(g.saida, g.linhas, undefined)) for (const n of g.linhas) boas.push(porLinha.get(n) as Linha);
-      }
-    } else {
-      if (entidade === 'condicao_pagamento') {
-        for (const f of a.formas) {
-          const o = await aplicarIrmasDaForma(f, st);
-          o.erros.forEach((e) => rel.erroLinha(a.nome, e));
-          o.avisos.forEach((x) => avisos.add(x));
+        const parciais = saida.errosParciais ?? [];
+        parciais.forEach((e) => destino.erroLinha(a.nome, e));
+        const recusadasDoGrupo = new Set(parciais.map((e) => e.linha));
+        let id = saida.alvo?.id;
+        if (st.gravar && saida.aplicar) {
+          const aplicar = saida.aplicar;
+          if (usarSavepoint) {
+            try {
+              const novo = await r.carga.comSavepoint(() => aplicar());
+              if (typeof novo === 'string') id = novo;
+            } catch (e) {
+              const erro = erroDeExcecao(numeros[0] as number, e);
+              for (const n of alvosDoErro) destino.erroLinha(a.nome, { ...erro, linha: n });
+              return false;
+            }
+          } else {
+            const novo = await aplicar();
+            if (typeof novo === 'string') id = novo;
+          }
+        } else if (saida.efeito === 'inserida') id = '';
+        const alvo = alvoCriado(entidade);
+        if (alvo && id !== undefined && externo !== undefined) st.ids[alvo].set(externo, id);
+        contar(saida.efeito, numeros.filter((n) => !recusadasDoGrupo.has(n)).length);
+        return true;
+      };
+      if (entidade === 'estoque') {
+        const porLinha = new Map(linhas.map((l) => [l.linha, l]));
+        for (const g of await planejarEstoque(linhas as LinhasCarga['estoque'][], st)) {
+          if (await executar(g.saida, g.linhas, undefined, rel, true)) for (const n of g.linhas) boas.push(porLinha.get(n) as Linha);
         }
-      }
-      for (const l of linhas) {
+      } else {
+        if (entidade === 'condicao_pagamento') {
+          for (const f of a.formas) {
+            const o = await aplicarIrmasDaForma(f, st);
+            o.erros.forEach((e) => rel.erroLinha(a.nome, e));
+            o.avisos.forEach((x) => avisos.add(x));
+          }
+        }
         const tratar = TRATADORES[entidade] as (l: Linha, st: Estado) => Promise<Saida>;
-        const colisao = await colisaoComId(r, entidade, l.external_id);
-        const ok = await executar(colisao ?? (await tratar(l, st)), (l as { linhas?: number[] }).linhas ?? [l.linha], l.external_id);
-        l.avisos.forEach((x) => avisos.add(x));
-        if (ok) boas.push(l);
-        else if (entidade === 'catalogo_no') st.nosRecusados.add(l.external_id);
+        const processarLinha = async (l: Linha, destino: DestinoErros, usarSavepoint: boolean, boasDestino: Linha[], avisosDestino: string[]) => {
+          const colisao = await colisaoComId(r, entidade, l.external_id);
+          const ok = await executar(colisao ?? (await tratar(l, st)), (l as { linhas?: number[] }).linhas ?? [l.linha], l.external_id, destino, usarSavepoint);
+          for (const x of l.avisos) avisosDestino.push(x);
+          if (ok) boasDestino.push(l);
+          else if (entidade === 'catalogo_no') st.nosRecusados.add(l.external_id);
+        };
+        const usarBloco = st.gravar && typeof r.carga.comSavepointBloco === 'function' && linhas.length > 1;
+        for (let i = 0; i < linhas.length; i += TAMANHO_BLOCO_CARGA) {
+          const bloco = linhas.slice(i, i + TAMANHO_BLOCO_CARGA);
+          if (entidade === 'cliente') await precarregarClientesDoBloco(st, bloco);
+          if (!usarBloco || bloco.length <= 1) {
+            const avisosBloco: string[] = [];
+            for (const l of bloco) await processarLinha(l, rel, true, boas, avisosBloco);
+            avisosBloco.forEach((x) => avisos.add(x));
+            continue;
+          }
+          // 1D-04: fast-path de bloco sob 1 único SAVEPOINT; se qualquer linha lançar erro de banco, faz rollback do bloco e reexecuta linha a linha.
+          const alvoEntidade = alvoCriado(entidade);
+          const idsAntes = alvoEntidade ? new Map(st.ids[alvoEntidade]) : null;
+          const idsTabelaPrecoAntes = entidade === 'preco' ? new Map(st.ids.tabela_preco) : null;
+          const formasAntes = entidade === 'condicao_pagamento' ? new Map(st.formas) : null;
+          const filialPadraoAntes = { ...st.filialPadrao };
+          const avisosLenAntes = bloco.map((l) => l.avisos.length);
+          const nosRecusadosAntes = new Set(st.nosRecusados);
+          const descontosAntes = new Map(st.descontos);
+          const tabelasAntes = new Map([...st.tabelas.entries()].map(([k, v]) => [k, { ...v }]));
+          const unidadeAntes = new Map(st.unidadeDoProduto);
+          const precosSemDescontoAntes = st.precosSemDesconto;
+          const contagensAntes = { inseridas: a.resultado.inseridas, atualizadas: a.resultado.atualizadas, sem_mudanca: a.resultado.sem_mudanca };
+          const errosBloco: { arquivo: string; erro: ErroLinha }[] = [];
+          const relBloco: DestinoErros = { erroLinha: (arquivo, erro) => void errosBloco.push({ arquivo, erro }) };
+          const boasBloco: Linha[] = [];
+          const avisosBloco: string[] = [];
+          try {
+            await r.carga.comSavepointBloco!(async () => {
+              for (const l of bloco) await processarLinha(l, relBloco, false, boasBloco, avisosBloco);
+            });
+            for (const { arquivo, erro } of errosBloco) rel.erroLinha(arquivo, erro);
+            for (const x of avisosBloco) avisos.add(x);
+            for (const b of boasBloco) boas.push(b);
+          } catch (e) {
+            if (e instanceof ErroApi && e.status === 503) throw e;
+            // Restaura o estado em memória do bloco após o ROLLBACK TO SAVEPOINT e reprocessa linha a linha com isolamento individual.
+            if (alvoEntidade && idsAntes) st.ids[alvoEntidade] = idsAntes;
+            if (idsTabelaPrecoAntes) st.ids.tabela_preco = idsTabelaPrecoAntes;
+            if (formasAntes) st.formas = formasAntes;
+            st.filialPadrao = { ...filialPadraoAntes };
+            for (let j = 0; j < bloco.length; j += 1) bloco[j]!.avisos.length = avisosLenAntes[j]!;
+            st.nosRecusados = nosRecusadosAntes;
+            st.descontos = descontosAntes;
+            st.tabelas = tabelasAntes;
+            st.unidadeDoProduto = unidadeAntes;
+            st.precosSemDesconto = precosSemDescontoAntes;
+            a.resultado.inseridas = contagensAntes.inseridas;
+            a.resultado.atualizadas = contagensAntes.atualizadas;
+            a.resultado.sem_mudanca = contagensAntes.sem_mudanca;
+            st.clientesCache = undefined;
+            if (entidade === 'cliente') await precarregarClientesDoBloco(st, bloco);
+            const avisosFallback: string[] = [];
+            for (const l of bloco) await processarLinha(l, rel, true, boas, avisosFallback);
+            avisosFallback.forEach((x) => avisos.add(x));
+          }
+        }
+        st.clientesCache = undefined;
+      }
+      acrescentarIdsDoLote(st.conhecidos, entidade, boas as never[]);
+      a.resultado.avisos = [...avisos].map((x) => x.slice(0, 200)).slice(0, 50);
+    }
+    const arquivoPreco = itens.find((x) => x.entidade === 'preco');
+    if (arquivoPreco && st.precosSemDesconto > 0) {
+      arquivoPreco.resultado.avisos.push(`${st.precosSemDesconto} item(ns) de preço sem desconto máximo (nem no produto nem no preço)`);
+    }
+    if (st.gravar) {
+      // RN-CAD-09: nada fica "cartão sem parcelas" (preenche quando os prazos são 30×N; senão desativa).
+      const limpeza = await tratarCartaoSemParcelas(c, r, await r.carga.condicoesAtivasCartaoSemParcelas());
+      const destino = itens.find((x) => x.entidade === 'condicao_pagamento');
+      if (destino && limpeza.preenchidas.total + limpeza.desativadas.total > 0) {
+        destino.resultado.avisos.push(`Cartão sem parcelas: ${limpeza.preenchidas.total} preenchida(s), ${limpeza.desativadas.total} desativada(s)`);
       }
     }
-    acrescentarIdsDoLote(st.conhecidos, entidade, boas as never[]);
-    a.resultado.avisos = [...avisos].map((x) => x.slice(0, 200)).slice(0, 50);
+    for (const a of itens) a.resultado.recusadas = Math.max(0, a.resultado.lidas - a.resultado.inseridas - a.resultado.atualizadas - a.resultado.sem_mudanca);
+  } finally {
+    st.r = rOriginal;
+    st.clientesCache = undefined;
   }
-  const arquivoPreco = itens.find((x) => x.entidade === 'preco');
-  if (arquivoPreco && st.precosSemDesconto > 0) {
-    arquivoPreco.resultado.avisos.push(`${st.precosSemDesconto} item(ns) de preço sem desconto máximo (nem no produto nem no preço)`);
-  }
-  if (st.gravar) {
-    // RN-CAD-09: nada fica "cartão sem parcelas" (preenche quando os prazos são 30×N; senão desativa).
-    const limpeza = await tratarCartaoSemParcelas(c, r, await r.carga.condicoesAtivasCartaoSemParcelas());
-    const destino = itens.find((x) => x.entidade === 'condicao_pagamento');
-    if (destino && limpeza.preenchidas.total + limpeza.desativadas.total > 0) {
-      destino.resultado.avisos.push(`Cartão sem parcelas: ${limpeza.preenchidas.total} preenchida(s), ${limpeza.desativadas.total} desativada(s)`);
-    }
-  }
-  for (const a of itens) a.resultado.recusadas = Math.max(0, a.resultado.lidas - a.resultado.inseridas - a.resultado.atualizadas - a.resultado.sem_mudanca);
 }
 
 /** Tabela de cada entidade da carga que grava `external_id` (o estoque não tem tabela própria). */

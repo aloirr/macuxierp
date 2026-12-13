@@ -17,13 +17,14 @@ import { z } from 'zod';
 import type { PortaHierarquia } from '@macuxierp/core/contracts';
 import type { LinhasCarga, ResultadoEntidade } from '../contracts';
 import {
-  CorpoLoteEntrada, LIMITE_AVISOS_GUARDADOS, avisoDaLinha, adaptarLote, agruparClientes, conferirFormasDoLote, cursorDoLote, cursorDepoisDoLote, errosDoLote, obsoletosDoLote, estadoFinalDoLote, idsVazios, repetidosNoLote,
+  CorpoLoteEntrada, LIMITE_AVISOS_GUARDADOS, avisoDaLinha, adaptarLote, agruparClientes, conferirFormasDoLote, cursorDoLote, cursorDepoisDoLote, erroLinha, errosDoLote, obsoletosDoLote, estadoFinalDoLote, idsVazios, repetidosNoLote,
   type AvisoGuardado, type ErroGuardado, type ErroLinha, type FormaDoLote, type MunicipioOficial,
 } from '../domain';
 import { estadoVazio } from './carga-entidades';
 import { gravarLinhas, type Linha } from './carga-gravar';
 import {
   carregarFormasParaPrazo,
+  mensagemConflitoCodigoForma,
   propagarIrmasDaForma,
   publicarEventosInativacaoEntidade,
   ufsDosRegistros,
@@ -141,16 +142,17 @@ async function concluirInativacaoConfirmada(
   }, agora);
 }
 
-async function processarUm(d: DependenciasEntradaLote, tx: Transacao, trabalho: Trabalho, lote: LotePendente, agora: Date): Promise<void> {
+async function processarUm(d: DependenciasEntradaLote, tx: Transacao, trabalho: Trabalho, lote: LotePendente, obterAgora: () => Date): Promise<void> {
+  const agora = obterAgora();
   if (lote.estado === 'aguardando_confirmacao' && lote.confirmado_em) {
-    await concluirInativacaoConfirmada(d, tx, trabalho, lote, agora);
+    await concluirInativacaoConfirmada(d, tx, trabalho, lote, obterAgora());
     return;
   }
   const entrada = d.entrada(tx);
   const ator = atorDoWorker(trabalho);
   const lido = CorpoLoteEntrada.safeParse(lote.corpo);
   if (!lido.success) {
-    await entrada.falhar(lote.id, 'corpo_invalido', agora);
+    await entrada.falhar(lote.id, 'corpo_invalido', obterAgora());
     return;
   }
   const corpo: CorpoLoteTipo = lido.data;
@@ -208,10 +210,11 @@ async function processarUm(d: DependenciasEntradaLote, tx: Transacao, trabalho: 
     await gravarLinhas(st, [{ entidade: adaptado.entidade, nome: ARQUIVO, linhas, formas: formasDoLote, resultado }], rel);
   }
 
-  // Lote de formas (RN-CAD-09, 0074)
+  // Lote de formas (RN-CAD-09, 0074, 1D-03)
   let formasNovas = 0;
   let formasAtualizadas = 0;
   let formasObsoletas = 0;
+  let formasRecusadas = 0;
   if (corpo.entidade === 'forma_pagamento') {
     const st = estadoVazio({
       c: contextoDoWorker(d, tx, trabalho, agora), r, gravar: true, hoje: dataIso(agora), loteId: lote.id, conhecidos: idsVazios(), podeCredito: true, podeNegativo: false,
@@ -220,6 +223,16 @@ async function processarUm(d: DependenciasEntradaLote, tx: Transacao, trabalho: 
       if (obsoletos.has(f.indice)) {
         formasObsoletas += 1;
         continue;
+      }
+      // 1D-03: bloqueia segunda forma ativa com mesmo código enum para o mesmo tenant antes de gravar (sem afetar reenvio do mesmo external_id).
+      if (f.ativo) {
+        const conflitoForma = await entrada.formaAtivaPorCodigoOutroExternalId(f.codigo, f.external_id);
+        if (conflitoForma) {
+          const msg = mensagemConflitoCodigoForma(f.external_id, f.codigo, conflitoForma.external_id);
+          errosCarga.push({ ...erroLinha(f.linha, 'codigo', 'CARGA_CONFLITO', msg), mensagem_hub: msg });
+          formasRecusadas += 1;
+          continue;
+        }
       }
       const { tpag, erros: errosIrmas, aplicada } = await propagarIrmasDaForma(entrada, st, f);
       errosCarga.push(...errosIrmas);
@@ -254,7 +267,7 @@ async function processarUm(d: DependenciasEntradaLote, tx: Transacao, trabalho: 
   const contagens = {
     recebidas: lote.recebidos, duplicadas_no_lote: repetidos.size, com_erro: comErro,
     novas: (resultado?.inseridas ?? 0) + formasNovas, atualizadas: (resultado?.atualizadas ?? 0) + formasAtualizadas,
-    inalteradas: (resultado?.sem_mudanca ?? 0) + Math.max(0, adaptado.formas.length - formasNovas - formasAtualizadas - formasObsoletas),
+    inalteradas: (resultado?.sem_mudanca ?? 0) + Math.max(0, adaptado.formas.length - formasNovas - formasAtualizadas - formasObsoletas - formasRecusadas),
     obsoletas: obsoletos.size, erros_total: total, invalidas_omitidas: corpo.linhas_invalidas_omitidas,
   };
   const cursor = cursorDepoisDoLote(
@@ -336,16 +349,18 @@ async function processarUm(d: DependenciasEntradaLote, tx: Transacao, trabalho: 
     }
   }
 
+  // 1D-04: captura o instante real de conclusão (não o timestamp congelado da abertura do processamento).
+  const fim = obterAgora();
   await entrada.concluir(lote.id, {
     estado, com_erro: comErro, contagens, erros, avisos: avisosCortados, cursor,
     ...(inativacaoResumo !== undefined ? { inativacao_resumo: inativacaoResumo } : {}),
     ...(ehCompleto ? { inativadas } : {}),
-  }, agora);
-  if (cursor) await entrada.avancarCursor(lote.conector_id, lote.entidade, cursor, lote.id, agora);
+  }, fim);
+  if (cursor) await entrada.avancarCursor(lote.conector_id, lote.entidade, cursor, lote.id, fim);
   await auditar(d.auditoria, tx, ator, {
     acao: 'cadastros.entrada_lote.processar', entidade: 'entrada_lote', entidade_id: lote.id,
     depois: { entidade: lote.entidade, estado, novas: contagens.novas, atualizadas: contagens.atualizadas, inalteradas: contagens.inalteradas, com_erro: comErro, ...(ehCompleto ? { inativadas } : {}) },
-  }, agora);
+  }, fim);
 }
 
 export function criarExecutorEntradaLote(d: DependenciasEntradaLote): ExecutorTrabalho {
@@ -360,7 +375,7 @@ export function criarExecutorEntradaLote(d: DependenciasEntradaLote): ExecutorTr
       for (;;) {
         const lote = await entrada.proximoDaFila(lote_id);
         if (!lote) break;
-        await processarUm(d, tx, trabalho, lote, agora());
+        await processarUm(d, tx, trabalho, lote, agora);
         processados += 1;
         if (lote.id === lote_id) break;
       }

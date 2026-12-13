@@ -98,8 +98,14 @@ export class EntradaMemoria implements RepositorioEntrada {
   }
 
   async formaPorCodigo(codigo: string) {
-    const f = [...this.formas.values()].find((x) => x.codigo.toUpperCase() === codigo.toUpperCase());
+    const f = [...this.formas.values()].find((x) => x.ativo && x.codigo.toUpperCase() === codigo.toUpperCase());
     return f ? { external_id: f.external_id } : null;
+  }
+
+  async formaAtivaPorCodigoOutroExternalId(codigo: string, externalId: string) {
+    const cod = codigo.toUpperCase();
+    const f = [...this.formas.values()].find((x) => x.ativo && x.codigo.toUpperCase() === cod && x.external_id !== externalId);
+    return f ? { id: f.external_id, external_id: f.external_id, codigo: f.codigo } : null;
   }
 
   async gravarForma(f: FormaParaGravar) {

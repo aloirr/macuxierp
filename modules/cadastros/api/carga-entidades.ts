@@ -9,7 +9,7 @@ import { pode } from '@macuxierp/platform-sdk';
 import type { PortaHierarquia } from '@macuxierp/core/contracts';
 import {
   ClienteDados, CondicaoPagamentoDados, classeForma, EnderecoCliente, FilialDados, ProdutoDados, TabelaPrecoDados, UnidadeDados, VendedorDados,
-  type CondicaoPagamento, type EntidadeCarga, type LinhaCliente, type LinhaCondicaoPagamento, type LinhaEstoque, type LinhaFilial,
+  type Cliente, type CondicaoPagamento, type EnderecoClienteItem, type EntidadeCarga, type LinhaCliente, type LinhaCondicaoPagamento, type LinhaEstoque, type LinhaFilial,
   type LinhaCatalogoNo, type OrigemCarteira, type LinhaPreco, type LinhaProduto, type LinhaProdutoUnidade, type LinhaVendedor, type LinhasCarga,
 } from '../contracts';
 import {
@@ -73,6 +73,13 @@ export interface Estado {
   hierarquia?: PortaHierarquia;
   /** Origem do histórico da carteira (`app.carteira_origem`): a carga de CSV é `carga`; a entrada do Hub (0071) é `integracao`. */
   origemCarteira?: OrigemCarteira;
+  /** 1D-04: cache pré-carregado de clientes por bloco (por `external_id` e `documento`) para evitar 2 SELECTs por linha. */
+  clientesCache?: {
+    porExt: Map<string, Cliente>;
+    porDoc: Map<string, Cliente>;
+    carregadosExt: Set<string>;
+    carregadosDoc: Set<string>;
+  };
 }
 
 export const estadoVazio = (p: Pick<Estado, 'c' | 'r' | 'gravar' | 'hoje' | 'loteId' | 'podeCredito' | 'podeNegativo' | 'conhecidos'> & Partial<Pick<Estado, 'hierarquia' | 'origemCarteira'>>): Estado => ({
@@ -774,9 +781,43 @@ export async function planejarEstoque(linhas: readonly LinhaEstoque[], st: Estad
 
 // ---- cliente (RF-CAD-01) e os endereços dele (T-0058: vêm no mesmo cliente.csv) ----
 interface PlanoEnderecos {
-  /** Passos da gravação, na ordem das linhas. */
-  passos: (() => Promise<void>)[];
+  /** Passos da gravação, na ordem das linhas (inserção retorna o endereço gravado para evitar releitura). */
+  passos: (() => Promise<EnderecoClienteItem | void>)[];
+  /** Endereços novos prontos na criação do cliente (permite inserção atômica em CTE única no PG). */
+  novosCriacao: (EnderecoCliente & { external_id: string })[];
   erros: ErroLinha[];
+}
+
+function registrarClienteNoCache(st: Estado, c: Cliente, documentoAnterior?: string | null): void {
+  const cache = st.clientesCache;
+  if (!cache) return;
+  if (documentoAnterior && documentoAnterior !== c.documento) {
+    const antigo = cache.porDoc.get(documentoAnterior);
+    if (antigo && antigo.id === c.id) cache.porDoc.delete(documentoAnterior);
+  }
+  if (c.external_id) {
+    cache.porExt.set(c.external_id, c);
+    cache.carregadosExt.add(c.external_id);
+  }
+  if (c.documento) {
+    const atual = cache.porDoc.get(c.documento);
+    if (!atual || atual.id === c.id || !c.inativo) cache.porDoc.set(c.documento, c);
+    cache.carregadosDoc.add(c.documento);
+  }
+}
+
+async function casarCliente(ext: string, documento: string | undefined, st: Estado) {
+  const cache = st.clientesCache;
+  if (cache && cache.carregadosExt.has(ext) && (documento === undefined || cache.carregadosDoc.has(documento))) {
+    const porId = cache.porExt.get(ext);
+    if (porId) return { ex: porId, adotar: false, conflito: false };
+    if (documento !== undefined) {
+      const n = cache.porDoc.get(documento);
+      if (n) return n.external_id ? { ex: null, adotar: false, conflito: true } : { ex: n, adotar: true, conflito: false };
+    }
+    return { ex: null, adotar: false, conflito: false };
+  }
+  return casar(st.r.clientes, ext, 'documento', documento);
 }
 
 /**
@@ -784,7 +825,7 @@ interface PlanoEnderecos {
  * `external_id` derivado; o principal sem `external_id` do BKO é adotado. Linha com problema vira erro parcial: o cliente segue.
  */
 async function planejarEnderecos(l: LinhaCliente, st: Estado, ex: { id: string; enderecos: readonly Dict[] } | null): Promise<PlanoEnderecos> {
-  const plano: PlanoEnderecos = { passos: [], erros: [] };
+  const plano: PlanoEnderecos = { passos: [], novosCriacao: [], erros: [] };
   const principalGravado = ex?.enderecos.find((x) => x.tipo === 'principal') as (Dict & { id: string }) | undefined;
   for (const e of l.enderecos) {
     const gravado = ex ? await st.r.carga.filhoPorExternalId('cliente_endereco', e.external_id) : null;
@@ -822,7 +863,9 @@ async function planejarEnderecos(l: LinhaCliente, st: Estado, ex: { id: string; 
       plano.erros.push(...errosDeZod(e.linha, r.error.issues));
       continue;
     }
-    plano.passos.push(async () => { await st.r.clientes.enderecos.inserir(ex ? ex.id : (st.ids.cliente.get(l.external_id) as string), { ...r.data, external_id: e.external_id } as never); });
+    const endComExt = { ...r.data, external_id: e.external_id };
+    if (!ex) plano.novosCriacao.push(endComExt);
+    else plano.passos.push(() => st.r.clientes.enderecos.inserir(ex.id, endComExt as never));
   }
   return plano;
 }
@@ -830,7 +873,7 @@ async function planejarEnderecos(l: LinhaCliente, st: Estado, ex: { id: string; 
 async function cliente(l: LinhaCliente, st: Estado): Promise<Saida> {
   const repo = st.r.clientes;
   const d = l.dados;
-  const { ex, adotar, conflito: cf } = await casar(repo, l.external_id, 'documento', d.documento);
+  const { ex, adotar, conflito: cf } = await casarCliente(l.external_id, d.documento, st);
   if (cf) return conflito(l.linha, 'documento');
   const refs = {
     ...(l.refs.filial === undefined ? {} : { filial_id: st.ids.filial.get(l.refs.filial) }),
@@ -878,7 +921,8 @@ async function cliente(l: LinhaCliente, st: Estado): Promise<Saida> {
         const { inativo: _i, ...parcial } = patch;
         if (Object.keys(parcial).length > 0) await repo.atualizar(ex.id, parcial as never);
         for (const passo of plano.passos) await passo();
-        await concluirEscrita(st, repo, ex.id, l.ativo, ex.inativo, eventoCliente, ex);
+        const depois = await concluirEscrita(st, repo, ex.id, l.ativo, ex.inativo, eventoCliente, ex);
+        if (depois) registrarClienteNoCache(st, depois, ex.documento);
         if (d.limite_credito_centavos !== undefined && d.limite_credito_centavos !== ex.limite_credito_centavos) {
           await st.c.auditar({ acao: 'cliente.limite_credito_centavos.alterar', entidade: 'cliente', entidade_id: ex.id, antes: { limite_credito_centavos: ex.limite_credito_centavos }, depois: { limite_credito_centavos: d.limite_credito_centavos } });
         }
@@ -924,12 +968,14 @@ async function cliente(l: LinhaCliente, st: Estado): Promise<Saida> {
     efeito: 'inserida', ...(plano.erros.length > 0 ? { errosParciais: plano.erros } : {}),
     async aplicar() {
       const criado = await repo.inserir({
-        ...r.data, enderecos: [], filial_id: fil.id, vendedor_id: (refs.vendedor_id as string | undefined) ?? null, tabela_preco_id: (refs.tabela_preco_id as string | undefined) ?? null,
+        ...r.data, enderecos: plano.novosCriacao as unknown as ClienteDados['enderecos'], filial_id: fil.id, vendedor_id: (refs.vendedor_id as string | undefined) ?? null, tabela_preco_id: (refs.tabela_preco_id as string | undefined) ?? null,
         condicao_pagamento_id: (refs.condicao_pagamento_id as string | undefined) ?? null,
       });
       st.ids.cliente.set(l.external_id, criado.id);
-      for (const passo of plano.passos) await passo();
-      await concluirEscrita(st, repo, criado.id, l.ativo, false, eventoCliente);
+      if (l.ativo === false) await repo.inativar(criado.id);
+      const final: Cliente = { ...criado, inativo: l.ativo === false };
+      await publicarPronto(st.c, await eventoCliente(st.r, final));
+      registrarClienteNoCache(st, final);
       if (r.data.limite_credito_centavos !== 0) {
         await st.c.auditar({ acao: 'cliente.limite_credito_centavos.alterar', entidade: 'cliente', entidade_id: criado.id, antes: { limite_credito_centavos: null }, depois: { limite_credito_centavos: r.data.limite_credito_centavos } });
       }

@@ -470,6 +470,16 @@ export function repositoriosEmMemoria() {
     async comSavepoint<T>(fn: () => Promise<T>) {
       return fn();
     },
+    async formaAtivaPorTpag(tpag: string) {
+      const c = condicoesPagamento.linhas.find((l) => !l.inativo && l.forma_tpag === tpag && typeof l.forma_external_id === 'string' && l.forma_external_id.length > 0);
+      if (!c || typeof c.forma_external_id !== 'string') return null;
+      return {
+        external_id: c.forma_external_id,
+        codigo: typeof c.forma_codigo === 'string' ? c.forma_codigo : '',
+        nome: typeof c.forma_nome === 'string' ? c.forma_nome : '',
+        tpag: String(c.forma_tpag),
+      };
+    },
     async descontoDoProduto(produtoId: string) {
       const v = produtos.linhas.find((x) => x.id === produtoId)?.desconto_maximo_bp;
       return typeof v === 'number' ? v : null;

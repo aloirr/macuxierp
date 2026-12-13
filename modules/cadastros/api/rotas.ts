@@ -23,6 +23,7 @@ import {
 import { rotaCarga, rotaModeloCarga } from './carga';
 import { rotasCarteira } from './carteira';
 import { escopoDoAtor } from './escopo';
+import { FORMA_PADRAO_POR_TPAG, resolverFormaParaTpag } from './entrada-apoio';
 import { desativarCondicoesRecusadas, tratarCartaoSemParcelas } from './formas-recusadas';
 import { comExternalIdAnterior, eventoDoVendedor, publicarPronto, republicarItensDaTabela, eventoCliente, eventoEstoque, eventoFilial, eventoPreco, eventoProduto, eventoSimples, eventoTabelaPreco, type EventoPronto } from './eventos';
 import { agregadoEstoque } from './uuid';
@@ -76,6 +77,8 @@ interface ConfigCrud<E extends Entidade, D extends Dict> {
   campoRestrito?(sessao: Sessao, corpo: Dict, criacao: boolean): void;
   /** Só na criação, depois da permissão: preenche o que o tenant parametrizou (cliente novo; T-0152). */
   preencherNovo?(r: Repositorios, corpo: Dict): Promise<Dict>;
+  /** Só no PATCH (quando o corpo não está vazio): completa campos dependentes do banco antes de validar/gravar. */
+  prepararPatch?(r: Repositorios, parcial: Dict, antes: Dict): Promise<Dict>;
   /** RN-CAD-14: cadastro cujos campos o administrador marca como obrigatórios (Parâmetros › Cadastros). */
   obrigatoriedade?: 'cliente' | 'produto';
   escopo?(r: Repositorios, sessao: Sessao): Promise<Partial<FiltroLista>>;
@@ -164,7 +167,10 @@ function rotasCrud<E extends Entidade, D extends Dict>(deps: Dependencias, cfg: 
       async executar(c, e) {
         const r = R(c);
         const antes = await carregar(c, r, idDe(e));
-        const parcial = cfg.completar ? cfg.completar(e.corpo as Dict, antes as unknown as Dict) : (e.corpo as Dict);
+        let parcial = cfg.completar ? cfg.completar(e.corpo as Dict, antes as unknown as Dict) : (e.corpo as Dict);
+        if (cfg.prepararPatch && Object.keys(parcial).length > 0) {
+          parcial = await cfg.prepararPatch(r, parcial, antes as unknown as Dict);
+        }
         // ADR 0010, item 3: preenchido, o external_id só muda pela troca controlada; para nulo, nunca
         const atual = extDe(antes);
         if (atual !== null && parcial.external_id !== undefined && parcial.external_id !== atual)
@@ -719,6 +725,62 @@ export function criarRotas(deps: Dependencias): RotaModulo[] {
     entidade: 'condicao_pagamento', auditado: false, repo: (r) => r.condicoesPagamento, emitir: emitirCom((_r, x: Entidade) => eventoSimples('cadastros.condicao_pagamento.alterada@1', x)),
     // RN-CAD-15: os dias são sempre digitados; `parcelas_cartao` (legado) é derivada dos prazos. O PATCH valida o cadastro MESCLADO (a faixa: `faixaSeAplica`); prazo médio: `completarPrazoMedio`.
     completar: (corpo, antes) => completarPrazoMedio(completarParcelasCartao(corpo as never, antes as never) as Dict, antes as never),
+    // 2B-02: deriva/associa `forma_external_id`, `forma_codigo` e `forma_nome` a partir da forma vinculada ou padrão do `forma_tpag`.
+    preencherNovo: async (r, corpo) => {
+      const tpag = typeof corpo.forma_tpag === 'string' ? corpo.forma_tpag : '';
+      const formaExt = typeof corpo.forma_external_id === 'string' && corpo.forma_external_id.trim().length > 0
+        ? corpo.forma_external_id.trim()
+        : null;
+      if (formaExt === null) {
+        const resolvida = await resolverFormaParaTpag(r, tpag);
+        if (!resolvida) return corpo;
+        return {
+          ...corpo,
+          forma_external_id: resolvida.external_id,
+          forma_codigo: corpo.forma_codigo ?? resolvida.codigo,
+          forma_nome: corpo.forma_nome ?? resolvida.nome,
+        };
+      }
+      const padrao = FORMA_PADRAO_POR_TPAG[tpag] ?? null;
+      if (!padrao) return corpo;
+      return {
+        ...corpo,
+        forma_codigo: corpo.forma_codigo ?? padrao.codigo,
+        forma_nome: corpo.forma_nome ?? padrao.nome,
+      };
+    },
+    prepararPatch: async (r, parcial, antes) => {
+      if (typeof parcial.forma_external_id === 'string' && parcial.forma_external_id.trim().length > 0) {
+        return parcial;
+      }
+      const { forma_external_id: _descartado, ...limpo } = parcial;
+      const tpagMudou = typeof limpo.forma_tpag === 'string' && limpo.forma_tpag !== antes.forma_tpag;
+      const antesExt = typeof antes.forma_external_id === 'string' && antes.forma_external_id.trim().length > 0
+        ? antes.forma_external_id.trim()
+        : null;
+      if (!tpagMudou && antesExt !== null) {
+        return 'forma_external_id' in parcial ? { ...limpo, forma_external_id: antesExt } : limpo;
+      }
+      const tpagAlvo = typeof limpo.forma_tpag === 'string' ? limpo.forma_tpag : String(antes.forma_tpag ?? '');
+      const resolvida = await resolverFormaParaTpag(r, tpagAlvo);
+      if (!resolvida) {
+        return antesExt !== null ? { ...limpo, forma_external_id: antesExt } : limpo;
+      }
+      return {
+        ...limpo,
+        forma_external_id: resolvida.external_id,
+        ...(limpo.forma_codigo !== undefined
+          ? {}
+          : tpagMudou || !antes.forma_codigo
+            ? { forma_codigo: resolvida.codigo }
+            : {}),
+        ...(limpo.forma_nome !== undefined
+          ? {}
+          : tpagMudou || !antes.forma_nome
+            ? { forma_nome: resolvida.nome }
+            : {}),
+      };
+    },
     // T-0112: PATCH sem campo (o schema descarta inativo) não revalida o gravado.
     validar: async (_r, c, parcial, _agora, antes) => (parcial !== null && Object.keys(parcial).length === 0 ? [] : validarCondicaoPagamento({
       forma_tpag: c.forma_tpag as string, prazos_dias: c.prazos_dias as number[], parcelas_cartao: (c.parcelas_cartao ?? null) as number | null,
