@@ -232,9 +232,19 @@ describe.skipIf(!PG_DISPONIVEL)('entrada de lotes (T-0057 C3 e C4, PostgreSQL re
     await admin("UPDATE cadastros.entrada_forma SET deleted_at = now() WHERE tenant_id = $1 AND external_id = 'FP2'", [T]);
     expect(await lote('forma_pagamento', [forma(2, { alterado_em: '2026-11-26T21:00:00.000Z', codigo: 'XYZ-DESCONHECIDA' })], 'chave-forma-004')).toMatchObject({ contagens: { atualizadas: 1 } });
     expect((await admin("SELECT deleted_at IS NULL AS viva FROM cadastros.entrada_forma WHERE tenant_id = $1 AND external_id = 'FP2'", [T]))[0]).toEqual({ viva: true });
-    // RN-CAD-09 (v0.3.26): forma de mesmo código com outro external_id é alias: o prazo grava com o external_id existente (FP1), sem 2ª forma
-    expect(await lote('forma_pagamento', [forma(3, { external_id: 'THA-FOR-1', codigo: 'boleto', alterado_em: '2026-11-26T22:00:00.000Z' })], 'chave-forma-005')).toMatchObject({ status: 'concluido' });
-    expect(await lote('prazo_pagamento', [{ ...prazo(2, 'THA-FOR-1'), alterado_em: '2026-11-26T23:00:00.000Z', parcelas_dias: '28/56' }], 'chave-forma-006')).toMatchObject({ status: 'concluido', contagens: { novas: 1, com_erro: 0 } });
-    expect((await admin("SELECT forma_external_id, prazos_dias FROM cadastros.condicao_pagamento WHERE tenant_id = $1 AND external_id = 'PZ2'", [T]))[0]).toMatchObject({ forma_external_id: 'FP1', prazos_dias: [28, 56] });
+    // RN-CAD-09 / 1D-03: 2ª forma ativa com mesmo código enum ('boleto') e outro external_id é recusada na entrada (evita travar cursor no FDV), sem gravar 2ª linha ativa
+    expect(await lote('forma_pagamento', [forma(3, { external_id: 'THA-FOR-1', codigo: 'boleto', alterado_em: '2026-11-26T22:00:00.000Z' })], 'chave-forma-005')).toMatchObject({
+      status: 'concluido_com_erros',
+      contagens: { novas: 0, atualizadas: 0, inalteradas: 0, com_erro: 1 },
+      erros: [expect.objectContaining({ external_id: 'THA-FOR-1', campo: 'codigo', codigo: 'regra_invalida' })],
+    });
+    expect(await admin("SELECT external_id FROM cadastros.entrada_forma WHERE tenant_id = $1 AND upper(codigo) = 'BOLETO' AND deleted_at IS NULL AND ativo = true", [T])).toEqual([
+      { external_id: 'FP1' },
+    ]);
+    // Reenvio idempotente do mesmo external_id (FP1) continua aceito normalmente
+    expect(await lote('forma_pagamento', [forma(1, { nome: 'Boleto Atualizado', alterado_em: '2026-11-26T22:30:00.000Z' })], 'chave-forma-006')).toMatchObject({
+      status: 'concluido',
+      contagens: { novas: 0, atualizadas: 1, com_erro: 0 },
+    });
   }, 90_000);
 });

@@ -59,6 +59,8 @@ export interface RepoClientes extends RepoSimples<Cliente, ClienteDados> {
   porIds(ids: readonly string[]): Promise<Cliente[]>;
   /** Endereço principal do cliente para a nota, inclusive o inativado (Substituir tudo, RN-CAD-10): o ativo, ou o mais recente. `null` sem principal. */
   principalParaNota(clienteId: string): Promise<EnderecoClienteItem | null>;
+  /** 1D-04: pré-carrega clientes existentes por `external_id` e `documento` em lote (1 consulta por bloco na carga). */
+  buscarParaCarga?(externalIds: readonly string[], documentos: readonly string[]): Promise<Cliente[]>;
 }
 
 export interface RepoProdutos extends RepoSimples<Produto, ProdutoDados> {
@@ -269,6 +271,10 @@ export interface RepoCarga {
   gravarItemPreco(p: { tabelaId: string; filialId: string; produtoId: string; unidade?: string; preco_centavos: number; desconto_maximo_bp: number; desconto_herdado: boolean; externalId: string; inativo: boolean }): Promise<PrecoItemComChave>;
   /** SAVEPOINT por linha (D7): erro de banco na linha desfaz só ela. */
   comSavepoint<T>(fn: () => Promise<T>): Promise<T>;
+  /** 1D-04: SAVEPOINT para fast-path de bloco (PostgreSQL real com rollback de bloco e fallback linha a linha). */
+  comSavepointBloco?<T>(fn: () => Promise<T>): Promise<T>;
+  /** 2B-02: forma de pagamento ativa já vinculada no tenant para o `tPag` (primeiro `entrada_forma`, depois `condicao_pagamento`). */
+  formaAtivaPorTpag?(tpag: string): Promise<{ external_id: string; codigo: string; nome: string; tpag: string } | null>;
   /** RN-CAD-11: desconto máximo do produto (pontos-base); nulo = não informado. */
   descontoDoProduto(produtoId: string): Promise<number | null>;
   /** RN-CAD-11: grava o desconto no produto e atualiza os itens de preço ativos herdados; devolve os itens alterados (a carga os republica). */

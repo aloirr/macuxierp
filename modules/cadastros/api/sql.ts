@@ -164,12 +164,12 @@ class RepoFilhoSql<E extends { id: string }, D> implements RepoFilho<E, D> {
   }
   async inserir(paiId: string, dados: D) {
     const campos = definidos({ ...this.m.paraLinha(dados), [this.m.pai]: paiId });
-    const r = await executar<{ id: string }>(
+    const r = await executar(
       this.tx,
-      `INSERT INTO ${this.m.tabela} (tenant_id, ${campos.map(([c]) => c).join(', ')}) VALUES (plataforma.tenant_atual(), ${campos.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING id`,
+      `INSERT INTO ${this.m.tabela} (tenant_id, ${campos.map(([c]) => c).join(', ')}) VALUES (plataforma.tenant_atual(), ${campos.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING ${selecionar(this.m)}`,
       campos.map(([, v]) => v),
     );
-    return (await this.obter(paiId, r[0]?.id as string)) as E;
+    return this.m.deLinha(r[0]!) as E;
   }
   async atualizar(paiId: string, id: string, parcial: Partial<D>) {
     const campos = definidos(this.m.paraLinha(parcial));
@@ -270,6 +270,42 @@ class RepoClientesSql extends RepoTabela<Cliente, ClienteDados> {
     const l = await executar(this.tx, `SELECT cliente_id, ${selecionar(mapaEndereco)} FROM cadastros.cliente_endereco WHERE cliente_id = ANY($1::uuid[]) AND deleted_at IS NULL ORDER BY created_at, id`, [itens.map((i) => i.id)]);
     return itens.map((c) => ({ ...c, enderecos: l.filter((x) => x.cliente_id === c.id).map((x) => mapaEndereco.deLinha(x)) }));
   }
+  override async inserir(dados: ClienteDados): Promise<Cliente> {
+    const campos = definidos({ ...this.m.padroesCriacao, ...semIndefinidos(this.m.paraLinha(dados)) });
+    if (dados.enderecos.length === 1) {
+      const endCampos = definidos(mapaEndereco.paraLinha(dados.enderecos[0]!));
+      const pCli = campos.map(([, v]) => v);
+      const pEnd = endCampos.map(([, v]) => v);
+      const offset = pCli.length;
+      const r = await executar<{ cli: Dict; end: Dict }>(
+        this.tx,
+        `WITH cli AS (
+           INSERT INTO ${this.m.tabela} (tenant_id, ${campos.map(([c]) => c).join(', ')})
+           VALUES (plataforma.tenant_atual(), ${campos.map((_, i) => `$${i + 1}`).join(', ')})
+           RETURNING ${selecionar(this.m)}
+         ), end_ins AS (
+           INSERT INTO ${mapaEndereco.tabela} (tenant_id, ${mapaEndereco.pai}, ${endCampos.map(([c]) => c).join(', ')})
+           SELECT plataforma.tenant_atual(), cli.id, ${endCampos.map((_, i) => `$${offset + i + 1}`).join(', ')}
+             FROM cli
+           RETURNING ${selecionar(mapaEndereco)}
+         )
+         SELECT to_jsonb(cli.*) AS cli, to_jsonb(end_ins.*) AS "end" FROM cli, end_ins`,
+        [...pCli, ...pEnd],
+      );
+      const row = r[0]!;
+      return { ...this.m.deLinha(row.cli), enderecos: [mapaEndereco.deLinha(row.end)] };
+    }
+    const r = await executar(
+      this.tx,
+      `INSERT INTO ${this.m.tabela} (tenant_id, ${campos.map(([c]) => c).join(', ')}) VALUES (plataforma.tenant_atual(), ${campos.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING ${selecionar(this.m)}`,
+      campos.map(([, v]) => v),
+    );
+    const cliente = this.m.deLinha(r[0]!);
+    if (dados.enderecos.length === 0) return { ...cliente, enderecos: [] };
+    const enderecos: EnderecoClienteItem[] = [];
+    for (const e of dados.enderecos) enderecos.push(await this.enderecos.inserir(cliente.id, e));
+    return { ...cliente, enderecos };
+  }
   protected override async aposInserir(id: string, dados: ClienteDados): Promise<void> {
     for (const e of dados.enderecos) await this.enderecos.inserir(id, e);
   }
@@ -309,6 +345,19 @@ class RepoClientesSql extends RepoTabela<Cliente, ClienteDados> {
   async porIds(ids: readonly string[]) {
     if (ids.length === 0) return [];
     const l = await executar(this.tx, `SELECT ${selecionar(mapaCliente)} FROM cadastros.cliente WHERE id = ANY($1::uuid[]) ORDER BY id`, [[...ids]]);
+    return this.hidratar(l.map((x) => mapaCliente.deLinha(x)));
+  }
+  async buscarParaCarga(externalIds: readonly string[], documentos: readonly string[]) {
+    const exts = [...new Set(externalIds.filter((x) => x.length > 0))];
+    const docs = [...new Set(documentos.filter((x) => x.length > 0))];
+    if (exts.length === 0 && docs.length === 0) return [];
+    const l = await executar(
+      this.tx,
+      `SELECT ${selecionar(mapaCliente)} FROM cadastros.cliente
+        WHERE (cardinality($1::text[]) > 0 AND external_id = ANY($1::text[]))
+           OR (cardinality($2::text[]) > 0 AND documento = ANY($2::text[]))`,
+      [exts, docs],
+    );
     return this.hidratar(l.map((x) => mapaCliente.deLinha(x)));
   }
 }
@@ -1008,6 +1057,45 @@ function cargaSql(tx: Transacao): RepoCarga {
         await tx.consultar('ROLLBACK TO SAVEPOINT carga_linha');
         throw e;
       }
+    },
+    async comSavepointBloco(fn) {
+      await tx.consultar('SAVEPOINT carga_bloco');
+      try {
+        const r = await fn();
+        await tx.consultar('RELEASE SAVEPOINT carga_bloco');
+        return r;
+      } catch (e) {
+        await tx.consultar('ROLLBACK TO SAVEPOINT carga_bloco');
+        throw e;
+      }
+    },
+    async formaAtivaPorTpag(tpag) {
+      const ef = await executar<{ external_id: string; codigo: string; nome: string; tpag: string }>(
+        tx,
+        `SELECT external_id, codigo, nome, tpag
+           FROM cadastros.entrada_forma
+          WHERE tpag = $1 AND deleted_at IS NULL AND ativo = true
+          ORDER BY created_at, id LIMIT 1`,
+        [tpag],
+      );
+      if (ef[0]) return ef[0];
+      const cp = await executar<{ external_id: string; codigo: string | null; nome: string | null; tpag: string }>(
+        tx,
+        `SELECT forma_external_id AS external_id, forma_codigo AS codigo, forma_nome AS nome, forma_tpag AS tpag
+           FROM cadastros.condicao_pagamento
+          WHERE forma_tpag = $1 AND forma_external_id IS NOT NULL AND deleted_at IS NULL
+          ORDER BY created_at, id LIMIT 1`,
+        [tpag],
+      );
+      if (cp[0]) {
+        return {
+          external_id: cp[0].external_id,
+          codigo: cp[0].codigo ?? '',
+          nome: cp[0].nome ?? '',
+          tpag: cp[0].tpag,
+        };
+      }
+      return null;
     },
     async descontoDoProduto(produtoId) {
       const r = await executar<{ desconto_maximo_bp: number | null }>(tx, 'SELECT desconto_maximo_bp FROM cadastros.produto WHERE id = $1', [produtoId]);

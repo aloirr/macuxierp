@@ -107,8 +107,10 @@ import { estadoVazio } from './carga-entidades';
 import { gravarLinhas, type Linha } from './carga-gravar';
 import {
   carregarFormasParaPrazo,
+  mensagemConflitoCodigoForma,
   propagarIrmasDaForma,
   publicarEventosInativacaoEntidade,
+  resolverFormaParaTpag,
   ufsDosRegistros,
 } from './entrada-apoio';
 import { entradaSql, type RepositorioEntrada } from './entrada-sql';
@@ -507,6 +509,10 @@ function normalizarEntradaUnitaria(recurso: RecursoCadastroRest, bruto: Dict, ex
     if (out.nome === undefined && typeof out.descricao === 'string') out.nome = out.descricao;
   } else if (recurso === 'estoque') {
     if (out.deposito_external_id === undefined) out.deposito_external_id = 'PRINCIPAL';
+  } else if (recurso === 'prazos-pagamento') {
+    if (out.parcelas_dias === undefined && Array.isArray(out.prazos_dias)) {
+      out.parcelas_dias = (out.prazos_dias as unknown[]).join('/');
+    }
   } else if (recurso === 'clientes') {
     if (out.limite_credito_cents === undefined) out.limite_credito_cents = 0;
     if (out.endereco === undefined && out.endereco_principal && typeof out.endereco_principal === 'object') {
@@ -1013,12 +1019,56 @@ async function atualizarExistentePorUuid(
         ...(ajustePctBp !== undefined ? { ajuste_pct_bp: ajustePctBp } : {}),
         ...(valorMinimoCents !== undefined ? { valor_minimo_cents: valorMinimoCents } : {}),
       };
-      const comParcelas = completarParcelasCartao({ ...parcialBase, forma_tpag: atual.forma_tpag }, atual);
+      // 2B-02: resolve/preserva `forma_external_id`, `forma_codigo`, `forma_nome` e `forma_tpag` a partir do payload ou forma vinculada.
+      const formaExtSolicitado = typeof corpo.forma_external_id === 'string' && corpo.forma_external_id.trim().length > 0
+        ? corpo.forma_external_id.trim()
+        : null;
+      if (formaExtSolicitado !== null) {
+        const { formas, formaCanonica } = await carregarFormasParaPrazo(r, entrada, [formaExtSolicitado]);
+        const formaResolvida = formas.get(formaExtSolicitado);
+        if (!formaResolvida) {
+          throw erroApiRest(422, 'VALIDACAO', 'Forma de pagamento não encontrada.', {
+            campos: { forma_external_id: 'Forma de pagamento não encontrada.' },
+          });
+        }
+        if (formaResolvida.tpag === null) {
+          throw erroApiRest(422, 'VALIDACAO', 'A forma de pagamento ainda não tem o tPag.', {
+            campos: { forma_tpag: 'A forma de pagamento ainda não tem o tPag.' },
+          });
+        }
+        const formaExtFinal = formaCanonica.has(formaExtSolicitado)
+          ? (formaCanonica.get(formaExtSolicitado) ?? formaExtSolicitado)
+          : formaExtSolicitado;
+        parcialBase.forma_external_id = formaExtFinal;
+        parcialBase.forma_codigo = formaResolvida.codigo;
+        parcialBase.forma_nome = formaResolvida.nome;
+        parcialBase.forma_tpag = formaResolvida.tpag;
+      } else {
+        if (typeof corpo.forma_tpag === 'string') parcialBase.forma_tpag = corpo.forma_tpag;
+        if (typeof corpo.forma_codigo === 'string') parcialBase.forma_codigo = corpo.forma_codigo;
+        if (typeof corpo.forma_nome === 'string') parcialBase.forma_nome = corpo.forma_nome;
+        const tpagEfetivo = (parcialBase.forma_tpag as string | undefined) ?? atual.forma_tpag;
+        const tpagMudou = parcialBase.forma_tpag !== undefined && parcialBase.forma_tpag !== atual.forma_tpag;
+        if (atual.forma_external_id === null || atual.forma_external_id === undefined || tpagMudou) {
+          const resolvida = await resolverFormaParaTpag(r, tpagEfetivo);
+          if (resolvida) {
+            parcialBase.forma_external_id = resolvida.external_id;
+            if (parcialBase.forma_codigo === undefined && (!atual.forma_codigo || tpagMudou)) {
+              parcialBase.forma_codigo = resolvida.codigo;
+            }
+            if (parcialBase.forma_nome === undefined && (!atual.forma_nome || tpagMudou)) {
+              parcialBase.forma_nome = resolvida.nome;
+            }
+          }
+        }
+      }
+      const formaTpagFinal = (parcialBase.forma_tpag as string | undefined) ?? atual.forma_tpag;
+      const comParcelas = completarParcelasCartao({ ...parcialBase, forma_tpag: formaTpagFinal }, atual);
       const comPrazo = (prazosDias === undefined
         ? comParcelas
         : completarPrazoMedio({ ...comParcelas, prazo_medio_dias: (corpo.prazo_medio_dias as number | null | undefined) ?? null }, atual)) as Dict;
       const vCond = validarCondicaoPagamento({
-        forma_tpag: atual.forma_tpag,
+        forma_tpag: formaTpagFinal,
         prazos_dias: (comPrazo.prazos_dias ?? atual.prazos_dias) as number[],
         parcelas_cartao: (comPrazo.parcelas_cartao === undefined ? atual.parcelas_cartao : comPrazo.parcelas_cartao) as number | null,
         prazo_medio_dias: (comPrazo.prazo_medio_dias === undefined ? atual.prazo_medio_dias ?? null : comPrazo.prazo_medio_dias) as number | null,
@@ -1386,6 +1436,17 @@ async function gravarUnitario(
         campos: { codigo: 'Use DINHEIRO, PIX, CARTAO_DEBITO, CARTAO_CREDITO ou BOLETO.' },
         detalhes: { regra: 'RN-CAD-09' },
       });
+    }
+    // 1D-03: impede segunda forma de pagamento ativa no mesmo tenant com o mesmo código enum (travaria o cursor do FDV).
+    if (forma.ativo) {
+      const conflitoForma = await entrada.formaAtivaPorCodigoOutroExternalId(forma.codigo, forma.external_id);
+      if (conflitoForma && conflitoForma.id !== opcoes.existente?.id) {
+        const msg = mensagemConflitoCodigoForma(forma.external_id, forma.codigo, conflitoForma.external_id);
+        throw erroApiRest(409, 'CONFLITO', msg, {
+          campos: { codigo: msg },
+          detalhes: { regra: 'RN-CAD-09', forma_existente_external_id: conflitoForma.external_id },
+        });
+      }
     }
     const st = estadoVazio({
       c: ctxRota, r, gravar: true, hoje, loteId: randomUUID(), conhecidos: idsVazios(),

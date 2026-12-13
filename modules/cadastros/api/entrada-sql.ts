@@ -107,10 +107,12 @@ export interface RepositorioEntrada {
   /** RN-CAD-09 (0074): forma de pagamento do tenant ainda sem condição, pelo `external_id` do Hub; null = não existe (ou foi apagada). */
   lerForma(externalId: string): Promise<FormaGuardada | null>;
   /**
-   * RN-CAD-09 (v0.3.26): a forma de mesmo código (sem diferenciar maiúsculas) que o tenant já tem: a da condição com `forma_codigo` igual,
-   * a derivada do tPag (condição sem `forma_external_id`) ou a mais antiga de `entrada_forma`. `external_id` nulo = a derivada do tPag.
+   * RN-CAD-09 (v0.3.26 / 2B-02): a forma de mesmo código (sem diferenciar maiúsculas) que o tenant já tem:
+   * primeiro a forma ativa em `entrada_forma`; depois a da condição com `forma_codigo` igual (preferindo `forma_external_id` não nulo).
    */
   formaPorCodigo(codigo: string, tpag: string | null): Promise<{ external_id: string | null } | null>;
+  /** 1D-03: verifica se existe outra forma ativa no tenant com o mesmo `codigo` (case-insensitive) e `external_id` distinto. */
+  formaAtivaPorCodigoOutroExternalId(codigo: string, externalId: string): Promise<{ id: string; external_id: string; codigo: string } | null>;
   /** Grava ou atualiza a forma por (tenant, external_id); `igual` = nada mudou. O reenvio de uma forma apagada a revive. */
   gravarForma(f: FormaParaGravar): Promise<'nova' | 'alterada' | 'igual'>;
   /** LGPD: o lote `recebido` ou `processando` criado antes do `corte` vira `falhou` (`erro_codigo`), com o corpo zerado. Devolve quantos. Idempotente. */
@@ -183,28 +185,45 @@ export function entradaSql(tx: Transacao): RepositorioEntrada {
     },
 
     async formaPorCodigo(codigo, tpag) {
+      const e = await consultar<{ external_id: string | null }>(
+        'SELECT external_id FROM cadastros.entrada_forma WHERE upper(codigo) = upper($1) AND deleted_at IS NULL AND ativo = true ORDER BY created_at, id LIMIT 1',
+        [codigo],
+      );
+      if (e[0]) return e[0];
       const c = await consultar<{ external_id: string | null }>(
         `SELECT forma_external_id AS external_id FROM cadastros.condicao_pagamento
           WHERE deleted_at IS NULL AND (upper(forma_codigo) = upper($1) OR (forma_codigo IS NULL AND forma_external_id IS NULL AND $2::text IS NOT NULL AND forma_tpag = $2::text))
           ORDER BY (forma_external_id IS NULL), created_at, id LIMIT 1`,
         [codigo, tpag],
       );
-      if (c[0]) return c[0];
-      const e = await consultar<{ external_id: string | null }>(
-        'SELECT external_id FROM cadastros.entrada_forma WHERE upper(codigo) = upper($1) AND deleted_at IS NULL ORDER BY created_at, id LIMIT 1', [codigo],
+      return c[0] ?? null;
+    },
+
+    async formaAtivaPorCodigoOutroExternalId(codigo, externalId) {
+      const r = await consultar<{ id: string; external_id: string; codigo: string }>(
+        `SELECT id, external_id, codigo
+           FROM cadastros.entrada_forma
+          WHERE upper(codigo) = upper($1)
+            AND external_id <> $2
+            AND deleted_at IS NULL
+            AND ativo = true
+          ORDER BY created_at, id
+          LIMIT 1`,
+        [codigo, externalId],
       );
-      return e[0] ?? null;
+      return r[0] ?? null;
     },
 
     async gravarForma(f) {
       const r = await consultar<{ nova: boolean }>(
-        `INSERT INTO cadastros.entrada_forma (tenant_id, conector_id, external_id, codigo, nome, tpag, ativo)
-         VALUES (plataforma.tenant_atual(), $1::cadastros.entrada_conector_id, $2, $3, $4, $5, $6)
+        `INSERT INTO cadastros.entrada_forma (tenant_id, conector_id, external_id, codigo, nome, tpag, ativo, deleted_at)
+         VALUES (plataforma.tenant_atual(), $1::cadastros.entrada_conector_id, $2, $3, $4, $5, $6, CASE WHEN $6 THEN NULL ELSE now() END)
          ON CONFLICT (tenant_id, external_id) DO UPDATE
            SET conector_id = EXCLUDED.conector_id, codigo = EXCLUDED.codigo, nome = EXCLUDED.nome, tpag = EXCLUDED.tpag, ativo = EXCLUDED.ativo,
-               deleted_at = NULL, updated_at = now()
+               deleted_at = CASE WHEN EXCLUDED.ativo THEN NULL ELSE COALESCE(cadastros.entrada_forma.deleted_at, now()) END, updated_at = now()
            WHERE (cadastros.entrada_forma.codigo, cadastros.entrada_forma.nome, cadastros.entrada_forma.tpag, cadastros.entrada_forma.ativo) IS DISTINCT FROM
-                 (EXCLUDED.codigo, EXCLUDED.nome, EXCLUDED.tpag, EXCLUDED.ativo) OR cadastros.entrada_forma.deleted_at IS NOT NULL
+                 (EXCLUDED.codigo, EXCLUDED.nome, EXCLUDED.tpag, EXCLUDED.ativo)
+              OR (EXCLUDED.ativo AND cadastros.entrada_forma.deleted_at IS NOT NULL)
          RETURNING (xmax = 0) AS nova`,
         [f.conector_id, f.external_id, f.codigo, f.nome, f.tpag, f.ativo],
       );

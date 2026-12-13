@@ -38,6 +38,40 @@ export interface FormaGuardada {
 export interface ConsultaFormasEntrada {
   lerForma(externalId: string): Promise<FormaGuardada | null>;
   formaPorCodigo(codigo: string, tpag: string | null): Promise<{ external_id: string | null } | null>;
+  /** 1D-03: verifica se existe outra forma ativa no tenant com o mesmo `codigo` (case-insensitive) e `external_id` distinto. */
+  formaAtivaPorCodigoOutroExternalId?(codigo: string, externalId: string): Promise<{ id: string; external_id: string; codigo: string } | null>;
+}
+
+/** 2B-02: dados canônicos de forma de pagamento derivados do `tPag` aceito (RN-CAD-09), quando ainda não existe forma vinculada no banco. */
+export const FORMA_PADRAO_POR_TPAG: Readonly<Record<string, { external_id: string; codigo: string; nome: string; tpag: string }>> = Object.freeze({
+  '01': { external_id: 'DINHEIRO', codigo: 'DINHEIRO', nome: 'Dinheiro', tpag: '01' },
+  '03': { external_id: 'CARTAO_CREDITO', codigo: 'CARTAO_CREDITO', nome: 'Cartão de crédito', tpag: '03' },
+  '04': { external_id: 'CARTAO_DEBITO', codigo: 'CARTAO_DEBITO', nome: 'Cartão de débito', tpag: '04' },
+  '15': { external_id: 'BOLETO', codigo: 'BOLETO', nome: 'Boleto', tpag: '15' },
+  '17': { external_id: 'PIX', codigo: 'PIX', nome: 'PIX', tpag: '17' },
+});
+
+/** 2B-02: resolve a forma ativa do tenant para um `tPag` aceito (primeiro `entrada_forma`, depois `condicao_pagamento`, por fim o padrão do `tPag`). */
+export async function resolverFormaParaTpag(
+  r: Repositorios,
+  tpag: string,
+): Promise<{ external_id: string; codigo: string; nome: string; tpag: string } | null> {
+  const padrao = FORMA_PADRAO_POR_TPAG[tpag] ?? null;
+  const banco = await r.carga.formaAtivaPorTpag?.(tpag);
+  if (banco) {
+    return {
+      external_id: banco.external_id,
+      codigo: banco.codigo || padrao?.codigo || '',
+      nome: banco.nome || padrao?.nome || '',
+      tpag: banco.tpag,
+    };
+  }
+  return padrao;
+}
+
+/** 1D-03: mensagem estruturada para recusa de segunda forma de pagamento ativa com mesmo `codigo` enum no tenant. */
+export function mensagemConflitoCodigoForma(externalId: string, codigo: string, existenteExternalId: string): string {
+  return `Forma de pagamento '${externalId}' recusada: já existe outra forma ativa com o código '${codigo.toUpperCase()}' (external_id '${existenteExternalId}').`;
 }
 
 export interface ConfigTabelaInativacao {
