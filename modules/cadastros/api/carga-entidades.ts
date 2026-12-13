@@ -788,15 +788,20 @@ interface PlanoEnderecos {
   erros: ErroLinha[];
 }
 
-function registrarClienteNoCache(st: Estado, c: Cliente): void {
+function registrarClienteNoCache(st: Estado, c: Cliente, documentoAnterior?: string | null): void {
   const cache = st.clientesCache;
   if (!cache) return;
+  if (documentoAnterior && documentoAnterior !== c.documento) {
+    const antigo = cache.porDoc.get(documentoAnterior);
+    if (antigo && antigo.id === c.id) cache.porDoc.delete(documentoAnterior);
+  }
   if (c.external_id) {
     cache.porExt.set(c.external_id, c);
     cache.carregadosExt.add(c.external_id);
   }
   if (c.documento) {
-    cache.porDoc.set(c.documento, c);
+    const atual = cache.porDoc.get(c.documento);
+    if (!atual || atual.id === c.id || !c.inativo) cache.porDoc.set(c.documento, c);
     cache.carregadosDoc.add(c.documento);
   }
 }
@@ -860,7 +865,7 @@ async function planejarEnderecos(l: LinhaCliente, st: Estado, ex: { id: string; 
     }
     const endComExt = { ...r.data, external_id: e.external_id };
     if (!ex) plano.novosCriacao.push(endComExt);
-    plano.passos.push(() => st.r.clientes.enderecos.inserir(ex ? ex.id : (st.ids.cliente.get(l.external_id) as string), endComExt as never));
+    else plano.passos.push(() => st.r.clientes.enderecos.inserir(ex.id, endComExt as never));
   }
   return plano;
 }
@@ -917,7 +922,7 @@ async function cliente(l: LinhaCliente, st: Estado): Promise<Saida> {
         if (Object.keys(parcial).length > 0) await repo.atualizar(ex.id, parcial as never);
         for (const passo of plano.passos) await passo();
         const depois = await concluirEscrita(st, repo, ex.id, l.ativo, ex.inativo, eventoCliente, ex);
-        if (depois) registrarClienteNoCache(st, depois);
+        if (depois) registrarClienteNoCache(st, depois, ex.documento);
         if (d.limite_credito_centavos !== undefined && d.limite_credito_centavos !== ex.limite_credito_centavos) {
           await st.c.auditar({ acao: 'cliente.limite_credito_centavos.alterar', entidade: 'cliente', entidade_id: ex.id, antes: { limite_credito_centavos: ex.limite_credito_centavos }, depois: { limite_credito_centavos: d.limite_credito_centavos } });
         }

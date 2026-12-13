@@ -750,22 +750,31 @@ export function criarRotas(deps: Dependencias): RotaModulo[] {
       };
     },
     prepararPatch: async (r, parcial, antes) => {
-      if (parcial.forma_external_id !== undefined) return parcial;
-      const tpagMudou = typeof parcial.forma_tpag === 'string' && parcial.forma_tpag !== antes.forma_tpag;
-      const semExt = antes.forma_external_id === null || antes.forma_external_id === undefined;
-      if (!tpagMudou && !semExt) return parcial;
-      const tpagAlvo = typeof parcial.forma_tpag === 'string' ? parcial.forma_tpag : String(antes.forma_tpag ?? '');
+      if (typeof parcial.forma_external_id === 'string' && parcial.forma_external_id.trim().length > 0) {
+        return parcial;
+      }
+      const { forma_external_id: _descartado, ...limpo } = parcial;
+      const tpagMudou = typeof limpo.forma_tpag === 'string' && limpo.forma_tpag !== antes.forma_tpag;
+      const antesExt = typeof antes.forma_external_id === 'string' && antes.forma_external_id.trim().length > 0
+        ? antes.forma_external_id.trim()
+        : null;
+      if (!tpagMudou && antesExt !== null) {
+        return 'forma_external_id' in parcial ? { ...limpo, forma_external_id: antesExt } : limpo;
+      }
+      const tpagAlvo = typeof limpo.forma_tpag === 'string' ? limpo.forma_tpag : String(antes.forma_tpag ?? '');
       const resolvida = await resolverFormaParaTpag(r, tpagAlvo);
-      if (!resolvida) return parcial;
+      if (!resolvida) {
+        return antesExt !== null ? { ...limpo, forma_external_id: antesExt } : limpo;
+      }
       return {
-        ...parcial,
+        ...limpo,
         forma_external_id: resolvida.external_id,
-        ...(parcial.forma_codigo !== undefined
+        ...(limpo.forma_codigo !== undefined
           ? {}
           : tpagMudou || !antes.forma_codigo
             ? { forma_codigo: resolvida.codigo }
             : {}),
-        ...(parcial.forma_nome !== undefined
+        ...(limpo.forma_nome !== undefined
           ? {}
           : tpagMudou || !antes.forma_nome
             ? { forma_nome: resolvida.nome }

@@ -109,7 +109,7 @@ async function precarregarClientesDoBloco(st: Estado, bloco: readonly Linha[]): 
   const porDoc = new Map<string, (typeof existentes)[number]>();
   for (const cli of existentes) {
     if (cli.external_id) porExt.set(cli.external_id, cli);
-    if (cli.documento) porDoc.set(cli.documento, cli);
+    if (cli.documento && (!porDoc.has(cli.documento) || !cli.inativo)) porDoc.set(cli.documento, cli);
   }
   st.clientesCache = {
     porExt,
@@ -225,6 +225,10 @@ export async function gravarLinhas(st: Estado, itens: readonly ItemGravacao[], r
           // 1D-04: fast-path de bloco sob 1 único SAVEPOINT; se qualquer linha lançar erro de banco, faz rollback do bloco e reexecuta linha a linha.
           const alvoEntidade = alvoCriado(entidade);
           const idsAntes = alvoEntidade ? new Map(st.ids[alvoEntidade]) : null;
+          const idsTabelaPrecoAntes = entidade === 'preco' ? new Map(st.ids.tabela_preco) : null;
+          const formasAntes = entidade === 'condicao_pagamento' ? new Map(st.formas) : null;
+          const filialPadraoAntes = { ...st.filialPadrao };
+          const avisosLenAntes = bloco.map((l) => l.avisos.length);
           const nosRecusadosAntes = new Set(st.nosRecusados);
           const descontosAntes = new Map(st.descontos);
           const tabelasAntes = new Map([...st.tabelas.entries()].map(([k, v]) => [k, { ...v }]));
@@ -246,6 +250,10 @@ export async function gravarLinhas(st: Estado, itens: readonly ItemGravacao[], r
             if (e instanceof ErroApi && e.status === 503) throw e;
             // Restaura o estado em memória do bloco após o ROLLBACK TO SAVEPOINT e reprocessa linha a linha com isolamento individual.
             if (alvoEntidade && idsAntes) st.ids[alvoEntidade] = idsAntes;
+            if (idsTabelaPrecoAntes) st.ids.tabela_preco = idsTabelaPrecoAntes;
+            if (formasAntes) st.formas = formasAntes;
+            st.filialPadrao = { ...filialPadraoAntes };
+            for (let j = 0; j < bloco.length; j += 1) bloco[j]!.avisos.length = avisosLenAntes[j]!;
             st.nosRecusados = nosRecusadosAntes;
             st.descontos = descontosAntes;
             st.tabelas = tabelasAntes;

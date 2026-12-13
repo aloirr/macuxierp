@@ -306,9 +306,6 @@ class RepoClientesSql extends RepoTabela<Cliente, ClienteDados> {
     for (const e of dados.enderecos) enderecos.push(await this.enderecos.inserir(cliente.id, e));
     return { ...cliente, enderecos };
   }
-  protected override async aposInserir(id: string, dados: ClienteDados): Promise<void> {
-    for (const e of dados.enderecos) await this.enderecos.inserir(id, e);
-  }
   override async atualizar(id: string, parcial: Partial<ClienteDados>): Promise<Cliente | null> {
     const r = await super.atualizar(id, parcial);
     if (!r) return null;
@@ -355,7 +352,8 @@ class RepoClientesSql extends RepoTabela<Cliente, ClienteDados> {
       this.tx,
       `SELECT ${selecionar(mapaCliente)} FROM cadastros.cliente
         WHERE (cardinality($1::text[]) > 0 AND external_id = ANY($1::text[]))
-           OR (cardinality($2::text[]) > 0 AND documento = ANY($2::text[]))`,
+           OR (cardinality($2::text[]) > 0 AND documento = ANY($2::text[]))
+        ORDER BY (deleted_at IS NULL) ASC, id ASC`,
       [exts, docs],
     );
     return this.hidratar(l.map((x) => mapaCliente.deLinha(x)));
@@ -1066,6 +1064,7 @@ function cargaSql(tx: Transacao): RepoCarga {
         return r;
       } catch (e) {
         await tx.consultar('ROLLBACK TO SAVEPOINT carga_bloco');
+        await tx.consultar('RELEASE SAVEPOINT carga_bloco');
         throw e;
       }
     },
