@@ -67,6 +67,17 @@ describe('tela /senha do BKO', () => {
     const fora = renderToStaticMarkup(await Senha({ searchParams: Promise.resolve({ destino: '//evil.com' }) }));
     expect(fora).toContain('name="destino" value="/"');
   });
+  it('ACH-3B-01: o formulário de troca de senha em SSR nunca submete via GET', async () => {
+    eu.troca = true;
+    const h = renderToStaticMarkup(await Senha({ searchParams: Promise.resolve({}) }));
+    const forms = [...h.matchAll(/<form\b([^>]*)>/gi)];
+    expect(forms.length).toBeGreaterThan(0);
+    for (const [, attrs] of forms) {
+      expect(attrs).not.toMatch(/\bmethod="get"/i);
+      // React 19 server/client action emite action="javascript:..." (ou method="post"), bloqueando envio GET antes da hidratação
+      expect(attrs).toMatch(/\bmethod="post"|\baction="javascript:/i);
+    }
+  });
 });
 
 describe('ação da troca', () => {

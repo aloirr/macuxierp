@@ -162,6 +162,7 @@ export function VistaCertificados({ certificadosIniciais, filiais, fuso, podeEnv
           </p>
           <form
             id={idForm}
+            method="post"
             className="formulario"
             noValidate
             onSubmit={(e) => {

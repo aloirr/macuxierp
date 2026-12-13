@@ -113,7 +113,7 @@ export function FormularioEquipe({ usuario, permissoes }: { usuario?: UsuarioEqu
   return (
     <>
       {!janela && <h1>{usuario ? 'Editar usuário' : 'Novo usuário'}</h1>}
-      <form id={idForm} noValidate onSubmit={(e) => { e.preventDefault(); enviar(); }}>
+      <form id={idForm} method="post" noValidate onSubmit={(e) => { e.preventDefault(); enviar(); }}>
         <p ref={alvo} className="erro erro-pagina" role="alert" tabIndex={-1} hidden={!erro}>{erro}</p>
         <div className="formulario">
           <label className="campo campo-col-6">

@@ -49,7 +49,7 @@ export function LigacaoSaida({ empresaId, dados }: { empresaId: string; dados: I
   return (
     <CartaoLigacao ligacao={LIGACAO_SAIDA} ficha={null} titulo={TITULO_BLOCO_CHAVE}>
       {!dados.modulo_licenciado && <p className="faixa-aviso" role="status">{MSG_SEM_LICENCA}</p>}
-      <form id={idForm} noValidate aria-label={ROTULO_FICHA_FDV} onSubmit={(ev) => { ev.preventDefault(); salvar(ev.currentTarget); }}>
+      <form id={idForm} method="post" noValidate aria-label={ROTULO_FICHA_FDV} onSubmit={(ev) => { ev.preventDefault(); salvar(ev.currentTarget); }}>
         <CamposChave campos={campos} codigo={dados.conector_id ?? ''} ambiente={dados.ambiente ?? 'teste'} />
       </form>
       <div className="barra-acoes barra-bloco">
@@ -98,7 +98,7 @@ export function DialogoTrocarChaveFdv({ campos, ambiente, pendente = false, aoCo
         </div>
       }
     >
-      <form ref={form} noValidate aria-label={TITULO_TROCAR_CHAVE_FDV} onSubmit={(ev) => { ev.preventDefault(); aoConfirmar(ev.currentTarget); }}>
+      <form ref={form} method="post" noValidate aria-label={TITULO_TROCAR_CHAVE_FDV} onSubmit={(ev) => { ev.preventDefault(); aoConfirmar(ev.currentTarget); }}>
         <CamposChave campos={campos} ambiente={ambiente} nova />
       </form>
     </Dialogo>

@@ -195,7 +195,7 @@ function DadosCadastrais({ usuario, filiais, fuso, rodape }: { usuario?: Usuario
   const gerente = gerenteDaTela({ perfil: valores.perfil, superiorId: valores.superior_id, original: usuario, superiores });
 
   return (
-    <form id={idForm} className="formulario" onSubmit={(ev) => void enviar(ev)} noValidate aria-busy={ocupado}>
+    <form id={idForm} method="post" className="formulario" onSubmit={(ev) => void enviar(ev)} noValidate aria-busy={ocupado}>
       <RegiaoErros temErro={Object.values(erros).some(Boolean) || resultado !== null} />
       {modoLiberar && identidadeRemota?.mensagem && (
         <div style={{ gridColumn: '1 / -1' }} role="status" className="aviso" data-testid="usuario-aviso-conta-outro-sistema">

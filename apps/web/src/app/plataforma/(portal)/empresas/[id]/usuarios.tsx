@@ -231,7 +231,7 @@ export function FormularioUsuario({ empresaId, filiais, formulario, primeiro, pl
         </div>
       }
     >
-      <form id="form-usuario" className="formulario" noValidate onSubmit={(e) => { e.preventDefault(); enviar(); }}>
+      <form id="form-usuario" method="post" className="formulario" noValidate onSubmit={(e) => { e.preventDefault(); enviar(); }}>
         <label className="campo campo-col-6">
           <span>Nome</span>
           <input value={nome} onChange={(e) => setNome(e.target.value)} maxLength={80} autoComplete="off" aria-invalid={campos.nome ? true : undefined} />

@@ -58,6 +58,7 @@ export function PainelEsqueciVisao({
   return (
     <section aria-label={T.tituloPainel}>
       <form
+        method="post"
         noValidate
         aria-busy={estado.fase === 'enviando'}
         onSubmit={(e) => { e.preventDefault(); aoEnviar?.(new FormData(e.currentTarget)); }}
