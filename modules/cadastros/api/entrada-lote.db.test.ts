@@ -247,4 +247,58 @@ describe.skipIf(!PG_DISPONIVEL)('entrada de lotes (T-0057 C3 e C4, PostgreSQL re
       contagens: { novas: 0, atualizadas: 1, com_erro: 0 },
     });
   }, 90_000);
+
+  it('RN-INF-24 / 1D-05: o lote de estoque grava o external_id do saldo; sem mudança de quantidade liga o que faltava e reativa o saldo apagado sem movimento', async () => {
+    // Depende do produto PX2 e da filial FX1 dos testes acima (mesmo tenant A).
+    const est = (saldo: number, alterado: string) => ({ external_id: 'EST-PX2-FX1', alterado_em: alterado, ativo: true, produto_external_id: 'PX2', filial_external_id: 'FX1', deposito_external_id: 'D1', saldo });
+    const lote = async (registros: unknown[], chave: string) => {
+      const id = await receber(A, 'conector-1', corpo(registros, { entidade: 'estoque' }), chave);
+      await processar(A, id);
+      return resultado(A, 'conector-1', id);
+    };
+    const saldo = async () => (await admin(
+      `SELECT s.external_id, s.deleted_at IS NOT NULL AS apagado, s.quantidade::text AS q FROM cadastros.estoque_saldo s JOIN cadastros.produto p ON p.id = s.produto_id WHERE s.tenant_id = $1 AND p.external_id = 'PX2'`,
+      [A],
+    ))[0];
+    const movimentos = async () => (await admin('SELECT count(*)::int AS n FROM cadastros.estoque_movimento WHERE tenant_id = $1', [A]))[0]!.n as number;
+    expect(await lote([est(10, '2026-11-26T10:00:00.000Z')], 'chave-est-001')).toMatchObject({ status: 'concluido', erros: [] });
+    expect(await saldo()).toMatchObject({ external_id: 'EST-PX2-FX1', apagado: false });
+    const n = await movimentos();
+    // saldo antigo sem external_id (gravado antes da correção): mesma quantidade só liga, sem movimento
+    await admin("UPDATE cadastros.estoque_saldo SET external_id = NULL WHERE tenant_id = $1", [A]);
+    expect(await lote([est(10, '2026-11-26T11:00:00.000Z')], 'chave-est-002')).toMatchObject({ status: 'concluido', contagens: { atualizadas: 1 } });
+    expect(await saldo()).toMatchObject({ external_id: 'EST-PX2-FX1', apagado: false });
+    // saldo apagado: o reenvio com a mesma quantidade reativa
+    await admin('UPDATE cadastros.estoque_saldo SET deleted_at = now() WHERE tenant_id = $1', [A]);
+    expect(await lote([est(10, '2026-11-26T12:00:00.000Z')], 'chave-est-003')).toMatchObject({ status: 'concluido', contagens: { atualizadas: 1 } });
+    expect(await saldo()).toMatchObject({ external_id: 'EST-PX2-FX1', apagado: false });
+    expect(await movimentos()).toBe(n);
+    // já ligado e ativo: o reenvio igual não muda nada
+    expect(await lote([est(10, '2026-11-26T13:00:00.000Z')], 'chave-est-004')).toMatchObject({ contagens: { atualizadas: 0 } });
+    // outro external_id para o mesmo (filial, produto) recusa com CARGA_CONFLITO sem sobrescrever o anterior
+    expect(await lote([{ ...est(10, '2026-11-26T14:00:00.000Z'), external_id: 'EST-OUTRO' }], 'chave-est-005')).toMatchObject({
+      status: 'concluido_com_erros',
+      contagens: { com_erro: 1 },
+      erros: [expect.objectContaining({ external_id: 'EST-OUTRO', campo: 'external_id' })],
+    });
+    expect(await saldo()).toMatchObject({ external_id: 'EST-PX2-FX1' });
+    // criação inicial com saldo 0 e external_id cria linha ligada sem movimento de estoque zero
+    await admin(
+      `INSERT INTO cadastros.produto (tenant_id, codigo, descricao, ncm, unidade_comercial, unidade_tributavel, grupo_tributacao, external_id)
+       VALUES ($1, 'SKUX3', 'Porca zero', '22021000', 'UN', 'UN', 'PADRAO', 'PX3')`,
+      [A],
+    );
+    expect(await lote([{ external_id: 'EST-PX3-FX1', alterado_em: '2026-11-26T15:00:00.000Z', ativo: true, deposito_external_id: 'D1', produto_external_id: 'PX3', filial_external_id: 'FX1', saldo: 0 }], 'chave-est-006')).toMatchObject({
+      status: 'concluido',
+      contagens: { novas: 1, com_erro: 0 },
+    });
+    expect((await admin(`SELECT s.external_id, s.quantidade::float8 AS q FROM cadastros.estoque_saldo s JOIN cadastros.produto p ON p.id = s.produto_id WHERE s.tenant_id = $1 AND p.external_id = 'PX3'`, [A]))[0]).toEqual({ external_id: 'EST-PX3-FX1', q: 0 });
+    // 1D-06: condição nova com forma_external_id ausente retorna CARGA_DEPENDENCIA (referencia_ausente / reprocessavel)
+    const idDep = await receber(A, 'conector-1', corpo([{ external_id: 'PZ-SEM-F', alterado_em: '2026-11-27T00:00:00.000Z', ativo: true, forma_external_id: 'FP-INEXISTENTE', codigo: 'PZSEMF', parcelas_dias: '30' }], { entidade: 'prazo_pagamento' }), 'chave-dep-001');
+    await processar(A, idDep);
+    expect(await resultado(A, 'conector-1', idDep)).toMatchObject({
+      status: 'concluido_com_erros',
+      erros: [expect.objectContaining({ external_id: 'PZ-SEM-F', campo: 'forma_external_id', codigo: 'referencia_ausente', reprocessavel: true })],
+    });
+  }, 90_000);
 });

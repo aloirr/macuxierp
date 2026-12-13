@@ -1259,12 +1259,25 @@ async function atualizarExistentePorUuid(
         if (fracao) throw erroDeViolacoes([fracao]);
         const atualQtd = await r.estoque.saldoParaAtualizar(filialId, produtoId);
         const delta = saldoInt - atualQtd;
+        const reativando = corpo.ativo === true && existente.deleted_at !== null;
         if (delta !== 0) {
           const movExt = `api-rest:${createHash('sha1').update(`${c.request_id}|${filialId}|${produtoId}`).digest('hex')}`;
           await r.estoque.gravarMovimento(
-            { filial_id: filialId, produto_id: produtoId, tipo: 'ajuste', quantidade: delta, motivo: 'API REST ajuste', external_id: movExt, usuario_id: null },
+            {
+              filial_id: filialId,
+              produto_id: produtoId,
+              tipo: 'ajuste',
+              quantidade: delta,
+              motivo: 'API REST ajuste',
+              external_id: movExt,
+              usuario_id: null,
+              external_id_saldo: opcoes.novoExternalId ?? undefined,
+            },
             saldoInt,
           );
+          await publicarPronto(ctxRota, eventoEstoque(agregadoEstoque(filialId, produtoId), { filial_id: filialId, produto_id: produtoId, quantidade: saldoInt }));
+        } else if (reativando) {
+          await r.estoque.ligarSaldo(filialId, produtoId, opcoes.novoExternalId ?? null);
           await publicarPronto(ctxRota, eventoEstoque(agregadoEstoque(filialId, produtoId), { filial_id: filialId, produto_id: produtoId, quantidade: saldoInt }));
         }
       }
@@ -1597,14 +1610,20 @@ async function gravarUnitario(
     const produtoId = st.ids.produto.get(produtoExt) ?? (await r.produtos.porExternalId(produtoExt))?.id;
     if (filialId && produtoId) {
       let saldoId = await apiRest.atualizarExternalIdEstoque(filialId, produtoId, externalId);
-      // Caso saldo = 0 na criação inicial: garante linha em `cadastros.estoque_saldo` com external_id
+      // Caso saldo = 0 ou linha ausente na criação inicial: garante linha em `cadastros.estoque_saldo` com external_id sem movimento zero
       if (!saldoId) {
         const saldoNum = Math.round(Number(payloadBruto.saldo ?? 0) * 10_000);
-        const movExt = `api-rest:${createHash('sha1').update(`${c.request_id}|${filialId}|${produtoId}`).digest('hex')}`;
-        await r.estoque.gravarMovimento(
-          { filial_id: filialId, produto_id: produtoId, tipo: 'ajuste', quantidade: 0, motivo: 'API REST inicial', external_id: movExt, usuario_id: null },
-          saldoNum,
-        );
+        if (saldoNum !== 0) {
+          const movExt = `api-rest:${createHash('sha1').update(`${c.request_id}|${filialId}|${produtoId}`).digest('hex')}`;
+          await r.estoque.gravarMovimento(
+            { filial_id: filialId, produto_id: produtoId, tipo: 'ajuste', quantidade: saldoNum, motivo: 'API REST inicial', external_id: movExt, usuario_id: null },
+            saldoNum,
+          );
+        } else {
+          await r.estoque.saldoParaAtualizar(filialId, produtoId);
+          await r.estoque.ligarSaldo(filialId, produtoId, externalId);
+          await publicarPronto(ctxRota, eventoEstoque(agregadoEstoque(filialId, produtoId), { filial_id: filialId, produto_id: produtoId, quantidade: 0 }));
+        }
         saldoId = await apiRest.atualizarExternalIdEstoque(filialId, produtoId, externalId);
       }
       if (previsaoEstoque) {

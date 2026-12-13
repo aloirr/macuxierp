@@ -766,9 +766,9 @@ export function repositoriosSql(tx: Transacao): Repositorios {
 
   const condicoesPagamentoRepo = simples('cadastros.condicao_pagamento', COLUNAS_CONDICAO, ['codigo', 'descricao'], [N('valor_minimo_cents')]) as unknown as RepoSimples<CondicaoPagamento, CondicaoPagamentoDados>;
 
-  /** Filtros comuns de `estoque_saldo` (excluídos fora, filial e produto), usados por `listar` e `saldos`. */
-  const filtroSaldo = (q: { filial_id?: string; produto_id?: string }, par: (v: unknown) => string): string[] => {
-    const w = ['deleted_at IS NULL'];
+  /** Filtros comuns de `estoque_saldo` (excluídos fora por padrão, filial e produto), usados por `listar` e `saldos`. */
+  const filtroSaldo = (q: { filial_id?: string; produto_id?: string; incluirInativos?: boolean }, par: (v: unknown) => string): string[] => {
+    const w = q.incluirInativos ? [] : ['deleted_at IS NULL'];
     if (q.filial_id) w.push(`filial_id = ${par(q.filial_id)}`);
     if (q.produto_id) w.push(`produto_id = ${par(q.produto_id)}`);
     return w;
@@ -778,7 +778,7 @@ export function repositoriosSql(tx: Transacao): Repositorios {
     async listar(q: EstoqueConsulta): Promise<Pagina<SaldoEstoqueItem>> {
       const p: unknown[] = [];
       const par = (v: unknown) => `$${p.push(v)}`;
-      const w = filtroSaldo(q, par).map((c) => `e.${c}`);
+      const w = filtroSaldo({ ...q, incluirInativos: false }, par).map((c) => `e.${c}`);
       if (q.busca) {
         const b = par(`%${q.busca}%`);
         w.push(`(e.produto_id IN (SELECT id FROM cadastros.produto WHERE deleted_at IS NULL AND (codigo ILIKE ${b} OR descricao ILIKE ${b})) OR e.filial_id IN (SELECT id FROM cadastros.filial WHERE deleted_at IS NULL AND (razao_social ILIKE ${b} OR nome_fantasia ILIKE ${b})))`);
@@ -791,10 +791,16 @@ export function repositoriosSql(tx: Transacao): Repositorios {
       produtoIds.length === 0
         ? Promise.resolve([])
         : executar<SaldoEstoque>(tx, `SELECT filial_id, produto_id, ${N('quantidade')}, to_char(previsao_chegada_em, 'YYYY-MM-DD') AS previsao_chegada_em, oc_numero, ${N('oc_quantidade_escala4')} FROM cadastros.estoque_saldo WHERE filial_id = $1 AND produto_id = ANY($2::uuid[]) AND deleted_at IS NULL ORDER BY produto_id`, [filialId, [...produtoIds]]),
-    saldos: (q: { filial_id?: string; produto_id?: string }) => {
+    saldos: (q: { filial_id?: string; produto_id?: string; incluirInativos?: boolean }) => {
       const p: unknown[] = [];
       const w = filtroSaldo(q, (v) => `$${p.push(v)}`);
-      return executar<{ filial_id: string; produto_id: string; quantidade: number; previsao_chegada_em?: string | null; oc_numero?: string | null; oc_quantidade_escala4?: number | null }>(tx, `SELECT filial_id, produto_id, ${N('quantidade')}, to_char(previsao_chegada_em, 'YYYY-MM-DD') AS previsao_chegada_em, oc_numero, ${N('oc_quantidade_escala4')} FROM cadastros.estoque_saldo WHERE ${w.join(' AND ')} ORDER BY produto_id, filial_id`, p);
+      const onde = w.length > 0 ? `WHERE ${w.join(' AND ')}` : '';
+      const extras = q.incluirInativos ? ', external_id, (deleted_at IS NOT NULL) AS inativo' : '';
+      return executar<{ filial_id: string; produto_id: string; quantidade: number; previsao_chegada_em?: string | null; oc_numero?: string | null; oc_quantidade_escala4?: number | null; external_id?: string | null; inativo?: boolean }>(
+        tx,
+        `SELECT filial_id, produto_id, ${N('quantidade')}, to_char(previsao_chegada_em, 'YYYY-MM-DD') AS previsao_chegada_em, oc_numero, ${N('oc_quantidade_escala4')}${extras} FROM cadastros.estoque_saldo ${onde} ORDER BY produto_id, filial_id`,
+        p,
+      );
     },
     // Sem `inativo` no saldo: o evento não expressa saldo apagado, por isso o cursor (diferente das demais entidades) pula `deleted_at`.
     paginaPorCursor: (apos: { filial_id: string; produto_id: string } | null, limite: number) =>
@@ -815,8 +821,19 @@ export function repositoriosSql(tx: Transacao): Repositorios {
          VALUES (plataforma.tenant_atual(), $1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
         [m.filial_id, m.produto_id, m.tipo, m.quantidade, m.motivo, m.usuario_id, m.external_id ?? null, m.origem_tipo ?? null, m.origem_id ?? null],
       );
-      await executar(tx, 'UPDATE cadastros.estoque_saldo SET quantidade = $3 WHERE filial_id = $1 AND produto_id = $2', [m.filial_id, m.produto_id, saldoNovo]);
+      await executar(
+        tx,
+        'UPDATE cadastros.estoque_saldo SET quantidade = $3, deleted_at = NULL, external_id = COALESCE(external_id, $4) WHERE filial_id = $1 AND produto_id = $2',
+        [m.filial_id, m.produto_id, saldoNovo, m.external_id_saldo ?? null],
+      );
       return { id: r[0]?.id as string };
+    },
+    async ligarSaldo(filialId: string, produtoId: string, externalId: string | null) {
+      await executar(
+        tx,
+        'UPDATE cadastros.estoque_saldo SET deleted_at = NULL, external_id = COALESCE(external_id, $3) WHERE filial_id = $1 AND produto_id = $2',
+        [filialId, produtoId, externalId],
+      );
     },
     async movimentoPorExternalId(ext: string) {
       const r = await executar<{ id: string }>(tx, 'SELECT id FROM cadastros.estoque_movimento WHERE external_id = $1', [ext]);

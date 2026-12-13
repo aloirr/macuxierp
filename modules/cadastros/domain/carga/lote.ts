@@ -3,12 +3,13 @@ import { aplicarMovimento } from '../estoque';
 import { erroDeViolacao, erroLinha, type ErroLinha } from './erros';
 
 /** RN-CAD-07: o arquivo é a foto completa; o saldo de (filial, produto) é a soma das linhas (depósitos do kit). */
-export function somarSaldos(linhas: readonly LinhaEstoque[]): { filial: string | undefined; produto: string; saldo: number; linhas: number[] }[] {
-  const mapa = new Map<string, { filial: string | undefined; produto: string; saldo: number; linhas: number[] }>();
+export function somarSaldos(linhas: readonly LinhaEstoque[]): { filial: string | undefined; produto: string; saldo: number; external_id?: string; linhas: number[] }[] {
+  const mapa = new Map<string, { filial: string | undefined; produto: string; saldo: number; external_id?: string; linhas: number[] }>();
   for (const l of linhas) {
     const produto = l.refs.produto as string;
     const chave = `${l.refs.filial ?? ''}|${produto}`;
-    const g = mapa.get(chave) ?? { filial: l.refs.filial, produto, saldo: 0, linhas: [] };
+    const g = mapa.get(chave) ?? { filial: l.refs.filial, produto, saldo: 0, external_id: l.external_id, linhas: [] };
+    if (!g.external_id && l.external_id) g.external_id = l.external_id;
     g.saldo += l.saldo;
     g.linhas.push(l.linha);
     mapa.set(chave, g);
