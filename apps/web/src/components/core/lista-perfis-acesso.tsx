@@ -13,7 +13,7 @@ import {
   type PerfilAcessoItem,
   type VerboMatrizPerfil,
 } from '@macuxierp/core/contracts';
-import { Dialogo, DialogoMotivo, MenuAcoes, ResultadoAcao, TabelaDensa, useResultado, type AcaoMenu, type ColunaTabela } from '@macuxierp/ui';
+import { AsteriscoObrigatorio, Dialogo, DialogoMotivo, MenuAcoes, ResultadoAcao, TabelaDensa, useResultado, type AcaoMenu, type ColunaTabela } from '@macuxierp/ui';
 import { useRouter } from 'next/navigation';
 import { useMemo, useRef, useState, useTransition } from 'react';
 import {
@@ -157,12 +157,38 @@ function rotuloContagem(n: number): string {
  * lista dos perfis da empresa com busca, filtro Situação (Ativos / Inativos / Todos), selo só na exceção
  * ("Personalizado" e "Inativo"), Editar + Ações ▾, rodapé único com "+ Novo" e janela com matriz 7 módulos × 4 verbos.
  */
+function estadoInicialNovoPerfil(perfis: readonly PerfilAcessoItem[], base: BasePerfilAcesso = 'leitura', origemCopia?: PerfilAcessoItem): EstadoFormulario {
+  const modelo = origemCopia
+    ? { escopo: origemCopia.escopo, permissoes: clonarMatriz(origemCopia.permissoes) }
+    : matrizDaBase(perfis, base);
+  const nomeInicial = origemCopia ? `${origemCopia.nome} (cópia)`.slice(0, 60) : '';
+  const baseInicial = origemCopia ? origemCopia.base_perfil : base;
+  return {
+    id: null,
+    codigo: null,
+    nomeOriginal: '',
+    nome: nomeInicial,
+    base_perfil: baseInicial,
+    escopo: modelo.escopo,
+    permissoes: modelo.permissoes,
+    inicial: {
+      nome: nomeInicial,
+      base_perfil: baseInicial,
+      escopo: modelo.escopo,
+      permissoes: clonarMatriz(modelo.permissoes),
+    },
+  };
+}
+
 export function ListaPerfisAcesso({
   perfis,
   podeGerir,
+  abrirNovoInicial = false,
 }: {
   perfis: readonly PerfilAcessoItem[];
   podeGerir: boolean;
+  /** ACH-3B-17: abre diretamente o popup "Novo perfil" quando acessado por `?novo=1`. */
+  abrirNovoInicial?: boolean;
 }) {
   const router = useRouter();
   const chaves = useRef(new ChavesIdempotencia());
@@ -170,7 +196,7 @@ export function ListaPerfisAcesso({
   const [pendente, iniciar] = useTransition();
   const [busca, setBusca] = useState('');
   const [situacao, setSituacao] = useState<FiltroSituacaoPerfil>('ativos');
-  const [form, setForm] = useState<EstadoFormulario | null>(null);
+  const [form, setForm] = useState<EstadoFormulario | null>(() => (abrirNovoInicial && podeGerir ? estadoInicialNovoPerfil(perfis, 'leitura') : null));
   const [chaveSlot, setChaveSlot] = useState('novo');
   const [erroForm, setErroForm] = useState<string | null>(null);
   const [camposErro, setCamposErro] = useState<Record<string, string>>({});
@@ -186,26 +212,7 @@ export function ListaPerfisAcesso({
     const slot = 'novo';
     chaves.current.aposResposta(slot, { ok: true });
     setChaveSlot(slot);
-    const modelo = origemCopia
-      ? { escopo: origemCopia.escopo, permissoes: clonarMatriz(origemCopia.permissoes) }
-      : matrizDaBase(perfis, base);
-    const nomeInicial = origemCopia ? `${origemCopia.nome} (cópia)`.slice(0, 60) : '';
-    const baseInicial = origemCopia ? origemCopia.base_perfil : base;
-    setForm({
-      id: null,
-      codigo: null,
-      nomeOriginal: '',
-      nome: nomeInicial,
-      base_perfil: baseInicial,
-      escopo: modelo.escopo,
-      permissoes: modelo.permissoes,
-      inicial: {
-        nome: nomeInicial,
-        base_perfil: baseInicial,
-        escopo: modelo.escopo,
-        permissoes: clonarMatriz(modelo.permissoes),
-      },
-    });
+    setForm(estadoInicialNovoPerfil(perfis, base, origemCopia));
   };
 
   const abrirEditar = (p: PerfilAcessoItem) => {
@@ -366,7 +373,7 @@ export function ListaPerfisAcesso({
     {
       id: 'situacao',
       titulo: 'Situação',
-      celula: (p) => (p.ativo ? 'Ativo' : <Selo selo={{ texto: 'Inativo', tom: 'aviso' }} />),
+      celula: (p) => (p.ativo ? <span className="situacao-ativa-texto">Ativo</span> : <Selo selo={{ texto: 'Inativo', tom: 'aviso' }} />),
     },
     ...(podeGerir
       ? [{
@@ -458,12 +465,14 @@ export function ListaPerfisAcesso({
             className="formulario"
             onSubmit={(e) => { e.preventDefault(); salvar(); }}
           >
-            <label className="campo campo-col-8" htmlFor="perfil-nome">
-              <span>Nome</span>
+            <label className="campo campo-col-8" htmlFor="perfil-nome" data-campo-obrigatorio="true">
+              <span>Nome<AsteriscoObrigatorio /></span>
               <input
                 id="perfil-nome"
                 type="text"
                 maxLength={60}
+                required
+                aria-required="true"
                 placeholder="Ex.: Faturista"
                 value={form.nome}
                 onChange={(e) => setForm({ ...form, nome: e.target.value })}

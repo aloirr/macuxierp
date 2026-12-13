@@ -735,14 +735,14 @@ export function TelaPrimeiraConfiguracao({
 
                     <div className="bd-col-4">
                       <div className="campo">
-                        <label htmlFor="setup-pg-ca">Certificado CA PEM (opcional)</label>
+                        <label htmlFor="setup-pg-ca">Certificado CA PEM</label>
                         <textarea
                           id="setup-pg-ca"
                           name="ca_pem"
                           rows={3}
                           className="bd-input-ca"
                           value={formBanco.ca_pem}
-                          placeholder="-----BEGIN CERTIFICATE----- (opcional)"
+                          placeholder="-----BEGIN CERTIFICATE-----"
                           autoComplete="off"
                           spellCheck={false}
                           disabled={pendente}

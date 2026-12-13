@@ -133,11 +133,7 @@ function ConteudoTabelaPreco({
 
   const modoAtual = tabelaIdAtual ? 'editar' : 'criar';
   const campos = useMemo<readonly CampoEdicao[]>(
-    () =>
-      camposDaTabelaPreco(perfil, modoAtual).map(({ ajuda: _ajuda, ...c }) => ({
-        ...c,
-        ...(c.nome === 'vigencia_fim' ? { rotulo: 'Fim (opcional)' } : {}),
-      })),
+    () => camposDaTabelaPreco(perfil, modoAtual).map(({ ajuda: _ajuda, ...c }) => c),
     [perfil, modoAtual],
   );
 

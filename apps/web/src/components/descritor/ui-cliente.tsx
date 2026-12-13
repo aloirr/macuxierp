@@ -14,8 +14,11 @@ export { FaixaPendencias } from '@macuxierp/ui';
 /** Os tons `ok` e `neutro` usam as classes do selo ativo e inativo (mesma marca). */
 const CLASSE_SELO = { ok: 'selo-ativo', neutro: 'selo-inativo', aviso: 'selo-aviso', erro: 'selo-erro' } as const;
 
-/** Selo com dica (tooltip nativo, `title`); a dica não é a única fonte da informação: o texto do selo já diz o essencial. */
+/** Selo com dica (tooltip nativo, `title`); nos cadastros "Ativo"/"Ativa" sai em texto neutro sem pílula (V2). */
 export function Selo({ selo }: { selo: SeloVista }) {
+  if (selo.tom === 'ok' && (selo.texto === 'Ativo' || selo.texto === 'Ativa')) {
+    return <span className="situacao-ativa-texto" title={selo.dica}>{selo.texto}</span>;
+  }
   return <span className={`selo ${CLASSE_SELO[selo.tom]}`} title={selo.dica}>{selo.texto}</span>;
 }
 

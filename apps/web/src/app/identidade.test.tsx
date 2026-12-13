@@ -67,17 +67,17 @@ describe('assinatura no topo (T-0149)', () => {
   });
 });
 
-describe('assinatura C no login e na seleção de filial', () => {
-  it('o cabeçalho dos cartões renderiza a C (altura 100) e não o texto "Macuxi ERP"', () => {
+describe('assinatura A horizontal no login e na seleção de filial (ACH-3B-11 / paridade FDV)', () => {
+  it('o cabeçalho dos cartões renderiza a A horizontal (altura 32) e não o texto "Macuxi ERP"', () => {
     const h = renderToStaticMarkup(<CabecalhoCartao titulo="Acesse sua conta" />);
     expect(h).toContain('alt="Macuxi ERP"');
-    expect(h).toContain('height="100"');
+    expect(h).toContain('height="32"');
     expect(h).not.toMatch(/>Macuxi ERP</);
-    expect(fonte('cabecalho-cartao.tsx')).toContain('<AssinaturaErp variante="C" altura={100} />');
+    expect(fonte('cabecalho-cartao.tsx')).toContain('<AssinaturaErp variante="A" altura={32} fundo="azul-noite" />');
     expect(fonte('login/formulario.tsx')).toContain('CabecalhoCartao');
     expect(fonte('filial/page.tsx')).toContain('CabecalhoCartao');
   });
-  it('a faixa é azul-noite pelo token e o padding preserva a área de proteção da C', () => {
+  it('a faixa é azul-noite pelo token e o padding preserva a área de proteção da assinatura', () => {
     expect(css).toMatch(/\.cartao-central header \{[^}]*background: var\(--mx-cor-azul-noite\)/);
     expect(css).toMatch(/\.cartao-central header \{[^}]*padding: 24px 32px/);
   });

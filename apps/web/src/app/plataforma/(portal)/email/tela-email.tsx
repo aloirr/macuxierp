@@ -1030,7 +1030,7 @@ export function TelaEmailPlataforma({
 
                     <div className="bd-col-6">
                       <div className="campo">
-                        <label htmlFor="dns-zone-id">ID da zona DNS (opcional)</label>
+                        <label htmlFor="dns-zone-id">ID da zona DNS</label>
                         <input
                           id="dns-zone-id"
                           type="text"
@@ -1226,7 +1226,7 @@ export function TelaEmailPlataforma({
             </p>
             <CampoAssinaturaEmail
               id="nova-conta-ass"
-              rotulo="Assinatura pessoal (opcional)"
+              rotulo="Assinatura pessoal"
               rows={3}
               texto={novaContaAssinatura}
               aoMudarTexto={setNovaContaAssinatura}
@@ -1356,7 +1356,7 @@ export function TelaEmailPlataforma({
             </div>
             <CampoAssinaturaEmail
               id="nova-caixa-assinatura-texto"
-              rotulo="Assinatura da caixa (opcional)"
+              rotulo="Assinatura da caixa"
               rows={3}
               texto={novaCaixaAssinatura}
               aoMudarTexto={setNovaCaixaAssinatura}
