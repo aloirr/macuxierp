@@ -283,18 +283,67 @@ export function envelopeDaLinha(l: LinhaEvento): EnvelopeEvento {
 export class OutboxPg implements Outbox {
   async gravar(tx: Transacao, e: EnvelopeEvento): Promise<number> {
     await tx.consultar(`SELECT pg_advisory_xact_lock(hashtextextended($1::text || ':' || $2::text, 0))`, [e.tenant_id, e.agregado_id]);
-    const [proxima] = await tx.consultar<{ versao: string | number }>(
-      'SELECT coalesce(max(versao), 0) + 1 AS versao FROM plataforma.evento WHERE tenant_id = $1 AND agregado_id = $2',
-      [e.tenant_id, e.agregado_id],
-    );
-    const versao = Number(proxima!.versao);
     const corpo: LinhaEvento['payload'] = { ator: e.ator, request_id: e.request_id, payload: e.payload };
-    await tx.consultar(
+    const [inserido] = await tx.consultar<{ versao: string | number }>(
       `INSERT INTO plataforma.evento (id, tenant_id, nome, agregado_id, versao, ocorrido_em, proximo_em, payload)
-       VALUES ($1, $2, $3, $4, $5, $6, $6, $7)`,
-      [e.id, e.tenant_id, e.nome, e.agregado_id, versao, e.ocorrido_em, corpo],
+       SELECT $1, $2, $3, $4, coalesce(max(versao), 0) + 1, $5, $5, $6
+         FROM plataforma.evento
+        WHERE tenant_id = $2 AND agregado_id = $4
+       RETURNING versao`,
+      [e.id, e.tenant_id, e.nome, e.agregado_id, e.ocorrido_em, corpo],
     );
-    return versao;
+    return Number(inserido!.versao);
+  }
+
+  async gravarEmLote(tx: Transacao, eventos: readonly EnvelopeEvento[]): Promise<number[]> {
+    if (eventos.length === 0) return [];
+    if (eventos.length === 1) return [await this.gravar(tx, eventos[0]!)];
+    // Locks em ordem determinística de (tenant_id, agregado_id) distintos evitam deadlock sob concorrência.
+    const chavesUnicas = [...new Set(eventos.map((e) => `${e.tenant_id}:${e.agregado_id}`))].sort();
+    await tx.consultar(
+      `SELECT pg_advisory_xact_lock(hashtextextended(c, 0)) FROM unnest($1::text[]) AS c`,
+      [chavesUnicas],
+    );
+    const ids = eventos.map((e) => e.id);
+    const tenants = eventos.map((e) => e.tenant_id);
+    const nomes = eventos.map((e) => e.nome);
+    const agregados = eventos.map((e) => e.agregado_id);
+    const ocorridos = eventos.map((e) => e.ocorrido_em);
+    const payloads = eventos.map((e) => JSON.stringify({ ator: e.ator, request_id: e.request_id, payload: e.payload } satisfies LinhaEvento['payload']));
+    const inseridos = await tx.consultar<{ ord: number; versao: string | number }>(
+      `WITH entrada AS (
+         SELECT ord::int AS ord, id, tenant_id, nome, agregado_id, ocorrido_em, payload
+           FROM unnest($1::uuid[], $2::uuid[], $3::text[], $4::uuid[], $5::timestamptz[], $6::jsonb[])
+                WITH ORDINALITY AS u(id, tenant_id, nome, agregado_id, ocorrido_em, payload, ord)
+       ),
+       bases AS (
+         SELECT p.tenant_id, p.agregado_id, coalesce(max(ev.versao), 0) AS base
+           FROM (SELECT DISTINCT tenant_id, agregado_id FROM entrada) p
+           LEFT JOIN plataforma.evento ev
+             ON ev.tenant_id = p.tenant_id AND ev.agregado_id = p.agregado_id
+          GROUP BY p.tenant_id, p.agregado_id
+       ),
+       calculado AS (
+         SELECT e.ord, e.id, e.tenant_id, e.nome, e.agregado_id,
+                b.base + row_number() OVER (PARTITION BY e.tenant_id, e.agregado_id ORDER BY e.ord) AS versao,
+                e.ocorrido_em, e.payload
+           FROM entrada e
+           JOIN bases b ON b.tenant_id = e.tenant_id AND b.agregado_id = e.agregado_id
+       ),
+       gravado AS (
+         INSERT INTO plataforma.evento (id, tenant_id, nome, agregado_id, versao, ocorrido_em, proximo_em, payload)
+         SELECT id, tenant_id, nome, agregado_id, versao, ocorrido_em, ocorrido_em, payload
+           FROM calculado
+          ORDER BY ord
+         RETURNING id, versao
+       )
+       SELECT c.ord, g.versao
+         FROM gravado g
+         JOIN calculado c ON c.id = g.id
+        ORDER BY c.ord`,
+      [ids, tenants, nomes, agregados, ocorridos, payloads],
+    );
+    return inseridos.map((l) => Number(l.versao));
   }
 }
 

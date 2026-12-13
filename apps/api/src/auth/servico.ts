@@ -24,6 +24,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
   ErroApi,
+  MAX_SESSOES_SIMULTANEAS_BKO,
   erroSenhaForaDaRegra,
   erros,
   erroSessaoExpirada,
@@ -54,6 +55,8 @@ export interface ConfigAuth {
   refreshDias: number;
   maxFalhas: number;
   argon2: ParametrosArgon2;
+  /** Limite FIFO de sessões simultâneas ativas por usuário no BKO (padrão: MAX_SESSOES_SIMULTANEAS_BKO = 3). */
+  maxSessoesSimultaneas?: number;
 }
 
 export const CONFIG_AUTH_PADRAO: Omit<ConfigAuth, 'jwtSegredo'> = {
@@ -61,6 +64,7 @@ export const CONFIG_AUTH_PADRAO: Omit<ConfigAuth, 'jwtSegredo'> = {
   refreshDias: 30,
   maxFalhas: 5,
   argon2: ARGON2_PADRAO,
+  maxSessoesSimultaneas: MAX_SESSOES_SIMULTANEAS_BKO,
 };
 
 export interface ResultadoLogin {
@@ -72,6 +76,8 @@ export interface ResultadoLogin {
   tenant_id: string;
   /** `LoginResposta.desbloqueou` do SDK (RN-CORE-15). */
   desbloqueou?: true;
+  /** Famílias revogadas por excesso FIFO no novo login (só para invalidar o cache da API; nunca vai no HTTP). */
+  revogadas_familias?: string[];
 }
 
 /**
@@ -362,15 +368,18 @@ export class ServicoAuth {
     });
   }
 
-  /** `marcos` = o início e o último uso da família (o giro copia); o login começa os dois em `agora`. */
+  /** `marcos` = o início e o último uso da família (o giro copia); sem `marcos` = novo login (começa em `agora` e aplica teto FIFO). */
   private async abrirSessao(
     tx: Transacao,
     u: UsuarioAuth,
     familia: string,
     agora: Date,
     troca: TrocaPendente = {},
-    marcos: Pick<MarcosAtivos, 'iniciada_em' | 'ultimo_uso_em'> = { iniciada_em: agora, ultimo_uso_em: agora },
+    marcos?: Pick<MarcosAtivos, 'iniciada_em' | 'ultimo_uso_em'>,
   ): Promise<ResultadoLogin> {
+    const ehNovoLogin = marcos === undefined;
+    const inicio = marcos?.iniciada_em ?? agora;
+    const ultimoUso = marcos?.ultimo_uso_em ?? agora;
     const sessao: SessaoAcesso = {
       usuario_id: u.id,
       sessao_id: familia,
@@ -389,12 +398,26 @@ export class ServicoAuth {
       refresh_hash: hashRefresh(refresh),
       expira_em: new Date(agora.getTime() + this.cfg.refreshDias * 86_400_000),
       revogada_em: null,
-      iniciada_em: marcos.iniciada_em,
-      ultimo_uso_em: marcos.ultimo_uso_em,
+      iniciada_em: inicio,
+      ultimo_uso_em: ultimoUso,
     };
     await this.repo.criarSessao(tx, linha);
+    let revogadas: string[] = [];
+    if (ehNovoLogin && this.repo.revogarExcessoSessoes) {
+      const limite = this.cfg.maxSessoesSimultaneas ?? MAX_SESSOES_SIMULTANEAS_BKO;
+      if (limite > 0) {
+        revogadas = await this.repo.revogarExcessoSessoes(tx, u.id, Math.max(0, limite - 1), familia, agora);
+      }
+    }
     const acesso = emitirTokenAcesso(sessao, this.cfg.jwtSegredo, agora, this.cfg.acessoSegundos);
-    return { token_acesso: acesso.token, expira_em: acesso.expira_em, refresh, refresh_expira_em: linha.expira_em, tenant_id: u.tenant_id };
+    return {
+      token_acesso: acesso.token,
+      expira_em: acesso.expira_em,
+      refresh,
+      refresh_expira_em: linha.expira_em,
+      tenant_id: u.tenant_id,
+      ...(revogadas.length > 0 ? { revogadas_familias: revogadas } : {}),
+    };
   }
 
   private async registrarFalha(tx: Transacao, u: UsuarioAuth, agora: Date): Promise<void> {

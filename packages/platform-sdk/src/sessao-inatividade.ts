@@ -24,6 +24,8 @@ export const SESSAO_MAXIMA_CONFIG_MS = VALIDADE_SESSAO_CONFIG_MS;
 export const SESSAO_AVISO_ANTES_MS = 2 * 60 * 1000;
 /** Intervalo mínimo entre duas gravações do último uso (e validade do cache da API): no máximo 2 escritas por minuto. */
 export const SESSAO_TOQUE_MS = 30 * 1000;
+/** Máximo de sessões simultâneas ativas por usuário no BKO (FIFO: o novo login revoga as excedentes mais antigas, 2A-07). */
+export const MAX_SESSOES_SIMULTANEAS_BKO = 3;
 
 /** Os dois apps com sessão: o BKO (tenant) e o /config (superadmin). */
 export const APPS_SESSAO = ['bko', 'config'] as const;

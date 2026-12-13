@@ -33,6 +33,7 @@ export function criarEvento(dados: DadosEvento, agora: Date, id: string = random
  */
 export interface Outbox {
   gravar(tx: Transacao, evento: EnvelopeEvento): Promise<number>;
+  gravarEmLote?(tx: Transacao, eventos: readonly EnvelopeEvento[]): Promise<number[]>;
 }
 
 /**

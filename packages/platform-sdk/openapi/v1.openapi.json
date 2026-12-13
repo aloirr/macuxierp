@@ -2427,6 +2427,14 @@
             "minimum": 0,
             "type": "integer",
             "x-macuxi-obrigatorio-mvp": false
+          },
+          "vendedor_external_id": {
+            "maxLength": 200,
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-macuxi-obrigatorio-mvp": false
           }
         },
         "required": [

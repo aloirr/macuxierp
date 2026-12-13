@@ -1,13 +1,13 @@
 /**
- * Regra única de senha do ERP, alinhada à RN-CORE-32 do Macuxi FDV: "no mínimo 8 caracteres, com pelo menos uma letra,
- * um número e um caractere especial; vale na criação e na troca; senhas já gravadas continuam valendo" (T-0052;
- * Alexandre, 23/11 10h01 de Manaus: "padrão para todo o ERP"). Vale para toda senha NOVA (usuário do tenant e
- * superadmin do portal `/config`); a regra não é conferida no login. Ids e textos iguais aos do FDV.
+ * Regra única de senha do ERP, alinhada à regra global permanente do Macuxi (08/12/2026) e RN-CORE-32 do Macuxi FDV:
+ * "no mínimo 8 caracteres úteis (sem espaços nas bordas e contando sem espaços internos), com pelo menos uma letra e um
+ * caractere especial; vale na criação e na troca; senhas já gravadas continuam valendo" (T-0052; Alexandre, 23/11 e
+ * 08/12/2026). Vale para toda senha NOVA (usuário do tenant e superadmin do portal `/config`); a regra não é conferida no
+ * login. Ids e textos iguais aos do FDV.
  *
+ * - caracteres: sem espaços nas bordas (`trim`) e ao menos `SENHA_MINIMA` caracteres não-espaço (`replace(/\s+/g, '')`);
  * - letra: `\p{L}` (qualquer letra Unicode, com acento: "ç", "ã" contam);
- * - número: só os dígitos ASCII `0-9` (escolha da T-0052: previsível e igual ao que o teclado mostra; "²" ou "½" não
- *   contam como número e, por não serem letra nem espaço, contam como especial);
- * - especial: qualquer caractere que não seja letra, número (0-9) nem espaço em branco (`\s`).
+ * - especial: qualquer caractere que não seja letra, dígito (`0-9`) nem espaço em branco (`\s`).
  *
  * Sem Node: serve à apps/web (checklist da tela) e à apps/api (revalidação e o 400 `VALIDACAO`).
  * A senha nunca vai para log, recado nem auditoria.
@@ -28,7 +28,7 @@ const NUMERO = /[0-9]/;
 const ESPECIAL = /[^\p{L}0-9\s]/u;
 
 const CUMPRE: Readonly<Record<RegraSenhaId, (senha: string) => boolean>> = {
-  caracteres: (s) => s.length >= SENHA_MINIMA,
+  caracteres: (s) => s === s.trim() && [...s.replace(/\s+/g, '')].length >= SENHA_MINIMA,
   letra: (s) => LETRA.test(s),
   numero: (s) => NUMERO.test(s),
   especial: (s) => ESPECIAL.test(s),

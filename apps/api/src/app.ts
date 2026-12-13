@@ -468,6 +468,7 @@ export async function criarApp(d: DependenciasApp): Promise<FastifyInstance> {
       const r = await servico.entrar(entrada, limite);
       if (r !== DESVIO_SUPERADMIN) {
         tenantDoLogin = r.tenant_id;
+        for (const f of r.revogadas_familias ?? []) inatividade.esquecer(f);
         return respostaLogin(reply, r);
       }
       return await entrarComoSuperadmin(reply, plataforma, entrada, { cookieSeguro: d.cookieSeguro, csrf: req.headers[CABECALHO_CSRF_CONFIG] === '1', limite });
@@ -765,6 +766,20 @@ async function executarRota(req: FastifyRequest, reply: FastifyReply, rota: Rota
           const evento = criarEvento({ ...dados, tenant_id: sessao.tenant_id, ator: sessao.usuario_id, request_id: req.id }, agora);
           return { ...evento, versao: await d.outbox.gravar(tx, evento) };
         },
+        ...(d.outbox.gravarEmLote
+          ? {
+              publicarEmLote: async (lista) => {
+                if (lista.length === 0) return [];
+                const eventos = lista.map((e) => {
+                  if (!eventoDoModulo(modulo, e.nome)) throw new Error(`${modulo} publicando evento de outro módulo: ${e.nome}`);
+                  const { versao: _ignorada, ...dados } = e;
+                  return criarEvento({ ...dados, tenant_id: sessao.tenant_id, ator: sessao.usuario_id, request_id: req.id }, agora);
+                });
+                const versoes = await d.outbox.gravarEmLote!(tx, eventos);
+                return eventos.map((ev, idx) => ({ ...ev, versao: versoes[idx] ?? ev.versao }));
+              },
+            }
+          : {}),
         auditar: async (dados) => {
           await auditar(d.auditoria, tx, { tenant_id: sessao.tenant_id, usuario_id: sessao.usuario_id, request_id: req.id }, dados, agora);
         },

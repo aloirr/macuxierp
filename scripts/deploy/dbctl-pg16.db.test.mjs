@@ -182,9 +182,13 @@ describe('macuxi-erp-dbctl — integração REAL em PostgreSQL 16 (Bloco 1: BD-0
   let empresaA;
   let empresaB;
 
+  function envLimpo() {
+    return Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('MACUXI_PG_')));
+  }
+
   function envSuper(db = 'postgres') {
     return {
-      ...process.env,
+      ...envLimpo(),
       PGHOST: host,
       PGPORT: String(porta),
       PGUSER: 'pgsuper',
@@ -198,7 +202,7 @@ describe('macuxi-erp-dbctl — integração REAL em PostgreSQL 16 (Bloco 1: BD-0
 
   function envAdmin(db = 'postgres') {
     return {
-      ...process.env,
+      ...envLimpo(),
       PGHOST: host,
       PGPORT: String(porta),
       PGUSER: adminUser,

@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "turbo run dev --parallel",
     "build": "turbo run build",
-    "lint": "turbo run lint lint:tests --continue && pnpm fronteiras",
+    "lint": "turbo run lint lint:tests --continue --concurrency=2 && pnpm fronteiras",
     "typecheck": "turbo run typecheck typecheck:tests --continue --concurrency=2",
     "test": "turbo run test test:tests --continue",
     "lint:tests": "eslint tests",
