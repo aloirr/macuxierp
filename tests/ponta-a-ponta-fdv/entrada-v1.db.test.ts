@@ -302,13 +302,14 @@ describe.skipIf(!PG_DISPONIVEL)('T-0057 T1 — /entrada/v1 → cadastros → dub
 
     // D3 (v0.3.18): a forma nova, sem condição no ERP, fica em cadastros.entrada_forma (0074, #793) e o prazo seguinte a usa.
     it('D3: o 1º prazo de uma forma nova, sem condição no ERP, só pela entrada grava', async () => {
-      const formaNova = { ...massa.registros.forma_pagamento[0]!, external_id: 'THA-FOR-NOVA-D3', codigo: 'BOLETO', nome: 'Boleto novo D3' };
+      // 1D-03: forma nova usa código ainda não ativo no tenant (a massa já tem BOLETO ativo em THA-FOR-1).
+      const formaNova = { ...massa.registros.forma_pagamento[0]!, external_id: 'THA-FOR-NOVA-D3', codigo: 'PIX', nome: 'PIX novo D3' };
       const f = LoteAceito.parse((await m.enviarLote(m.credenciais.A, envelopeDelta('forma_pagamento', [formaNova], INICIO))).json());
       await m.processarFila();
       const rf = await lerLote(f.lote_id);
       expect([rf.status, rf.contagens.novas], JSON.stringify(rf.erros)).toEqual(['concluido', 1]);
       const base = massa.registros.prazo_pagamento[0]!;
-      const prazo = { ...base, external_id: `${base.external_id}-D3`, forma_external_id: formaNova.external_id, codigo: 'N-D3' };
+      const prazo = { ...base, external_id: `${base.external_id}-D3`, forma_external_id: formaNova.external_id, codigo: 'N-D3', parcelas_dias: '0', descricao: 'PIX à vista D3' };
       const r = LoteAceito.parse((await m.enviarLote(m.credenciais.A, envelopeDelta('prazo_pagamento', [prazo], INICIO))).json());
       await m.processarFila();
       const rp = await lerLote(r.lote_id);
