@@ -264,7 +264,17 @@ class RepoPedidosSql implements RepoPedidos {
   }
 
   async atualizarStatus(id: string, status: string, pendencias: readonly Pendencia[], validadoEm: Date | null): Promise<void> {
-    await executar(this.tx, 'UPDATE pedido.pedido SET status = $2, pendencias = $3::jsonb, validado_em = coalesce($4, validado_em) WHERE id = $1', [id, status, json(pendencias), validadoEm]);
+    const cancelarPosicao = status === 'cancelado' || status === 'recusado';
+    await executar(
+      this.tx,
+      `UPDATE pedido.pedido
+          SET status = $2,
+              posicao_operacional = CASE WHEN $5::boolean THEN 'cancelado' ELSE posicao_operacional END,
+              pendencias = $3::jsonb,
+              validado_em = coalesce($4, validado_em)
+        WHERE id = $1`,
+      [id, status, json(pendencias), validadoEm, cancelarPosicao],
+    );
   }
 
   async atualizarPendencias(id: string, pendencias: readonly Pendencia[], validadoEm: Date): Promise<void> {

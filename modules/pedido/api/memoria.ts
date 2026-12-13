@@ -148,6 +148,7 @@ class RepoMemoria implements RepoPedidos {
       throw erroTransicao(possiveis(p.status));
     }
     p.status = status;
+    if (status === 'cancelado' || status === 'recusado') p.posicao_operacional = 'cancelado';
     p.pendencias = structuredClone([...pendencias]);
     if (validadoEm) p.validado_em = validadoEm.toISOString();
     this.tocar(p);

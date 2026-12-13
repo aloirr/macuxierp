@@ -46,6 +46,7 @@ export function derivarPosicaoOperacional(
  */
 export function decidirRetornoOperacionalPedido(entrada: {
   readonly deletado: boolean;
+  readonly statusAtual?: StatusPedido;
 }): { readonly ok: true } | { readonly ok: false; readonly rn: 'RN-PED-02'; readonly possiveis: readonly StatusPedido[]; readonly mensagem: string } {
   if (entrada.deletado) {
     return {
@@ -53,6 +54,14 @@ export function decidirRetornoOperacionalPedido(entrada: {
       rn: 'RN-PED-02',
       possiveis: [],
       mensagem: 'Pedido inativado não pode receber atualização de retorno operacional',
+    };
+  }
+  if (entrada.statusAtual === 'cancelado' || entrada.statusAtual === 'recusado') {
+    return {
+      ok: false,
+      rn: 'RN-PED-02',
+      possiveis: [],
+      mensagem: `Pedido em status terminal (${entrada.statusAtual}) não pode receber atualização de retorno operacional`,
     };
   }
   return { ok: true };

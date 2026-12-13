@@ -370,6 +370,18 @@ describe('domain/rest — regras puras do recurso REST /v1/pedidos', () => {
         total_informado_centavos: 38_317,
       });
     });
+
+    it('2B-07 (RN-PED-02): recusa retorno operacional quando pedido já está cancelado ou recusado', () => {
+      expect(decidirRetornoOperacionalPedido({ deletado: false, statusAtual: 'aprovado' })).toEqual({ ok: true });
+      expect(decidirRetornoOperacionalPedido({ deletado: false, statusAtual: 'cancelado' })).toMatchObject({
+        ok: false,
+        rn: 'RN-PED-02',
+      });
+      expect(decidirRetornoOperacionalPedido({ deletado: false, statusAtual: 'recusado' })).toMatchObject({
+        ok: false,
+        rn: 'RN-PED-02',
+      });
+    });
   });
 });
 
