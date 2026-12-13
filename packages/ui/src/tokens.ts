@@ -189,9 +189,11 @@ export const vidro = {
   hover: corA(cores.azulNoite, 0.06),
 } as const;
 
-/** Rodapé legal fixo na base da janela (T-0174, paridade com o Macuxi FDV). */
+/** Rodapé legal fixo na base da janela (T-0174, paridade com o Macuxi FDV; ACH-3B-02: 2 linhas em ≤ 640 px). */
 export const rodapeLegal = {
   altura: '44px',
+  /** Altura padrão no celular (≤ 640 px), quando o rodapé quebra em 2 linhas (links com alvo 44 px + linha ©/versão + paddings). Fallback CSS; o shell pode sobrescrever `--mx-altura-rodape-legal` inline no `:root` via `ResizeObserver`. */
+  alturaCelular: '88px',
   borda: corA(cores.branco, 0.1),
   sombra: `0 -4px 14px ${grafiteA(0.14)}`,
 } as const;
@@ -225,6 +227,7 @@ export function variaveisCss(): Record<string, string> {
   v['--mx-cor-sinal-rolagem'] = camadas.sinalRolagem;
   for (const [k, x] of Object.entries(vidro)) v[`--mx-vidro-${kebab(k)}`] = x;
   v['--mx-altura-rodape-legal'] = rodapeLegal.altura;
+  v['--mx-altura-rodape-legal-celular'] = rodapeLegal.alturaCelular;
   v['--mx-rodape-borda'] = rodapeLegal.borda;
   v['--mx-sombra-rodape-legal'] = rodapeLegal.sombra;
   v['--mx-cor-linha-hover'] = tabelaTema.hover;
@@ -234,5 +237,9 @@ export function variaveisCss(): Record<string, string> {
 /** Conteúdo de `tokens.css`. */
 export function gerarCss(): string {
   const linhas = Object.entries(variaveisCss()).map(([k, x]) => `  ${k}: ${x};`);
-  return `/* Gerado de tokens.ts (gerarCss). Não edite à mão: o teste exige igualdade. */\n:root {\n${linhas.join('\n')}\n}\n`;
+  return (
+    `/* Gerado de tokens.ts (gerarCss). Não edite à mão: o teste exige igualdade. */\n` +
+    `:root {\n${linhas.join('\n')}\n}\n` +
+    `@media (max-width: ${janela.media}px) {\n  :root {\n    --mx-altura-rodape-legal: var(--mx-altura-rodape-legal-celular);\n  }\n}\n`
+  );
 }

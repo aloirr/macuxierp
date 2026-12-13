@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { aliasCores, camadas, cores, escala, fontes, gerarCss, grade, janela, letras, medidas, menuLateral, papeis, pesos, variaveisCss, vidro } from './tokens.js';
+import { aliasCores, camadas, cores, escala, fontes, gerarCss, grade, janela, letras, medidas, menuLateral, papeis, pesos, rodapeLegal, variaveisCss, vidro } from './tokens.js';
 
 const css = readFileSync(new URL('./tokens.css', import.meta.url), 'utf8');
 
@@ -138,12 +138,26 @@ describe('tokens da marca', () => {
   it('rodapé legal fixo e hover de tabela Modelo 1 (T-0174): tokens derivados da marca, no CSS', () => {
     const v = variaveisCss();
     expect(v['--mx-altura-rodape-legal']).toBe('44px');
+    expect(v['--mx-altura-rodape-legal-celular']).toBe('88px');
     expect(v['--mx-rodape-borda']).toBe('rgba(255,255,255,0.1)');
     expect(v['--mx-sombra-rodape-legal']).toBe('0 -4px 14px rgba(22,32,42,0.14)');
     expect(v['--mx-cor-linha-hover']).toBe('rgba(30,51,80,0.05)');
-    for (const nome of ['--mx-altura-rodape-legal', '--mx-rodape-borda', '--mx-sombra-rodape-legal', '--mx-cor-linha-hover']) {
+    for (const nome of ['--mx-altura-rodape-legal', '--mx-altura-rodape-legal-celular', '--mx-rodape-borda', '--mx-sombra-rodape-legal', '--mx-cor-linha-hover']) {
       expect(css).toContain(`${nome}: ${v[nome]};`);
     }
+  });
+  it('ACH-3B-02: em <= 640 px, --mx-altura-rodape-legal sobe para 2 linhas (>= 84 px) sem !important para preservar ResizeObserver no :root', () => {
+    const alturaDesktop = parseInt(rodapeLegal.altura, 10);
+    const alturaCelular = parseInt(rodapeLegal.alturaCelular, 10);
+    expect(alturaDesktop).toBe(44);
+    expect(alturaCelular).toBeGreaterThanOrEqual(84);
+    expect(alturaCelular).toBeGreaterThan(alturaDesktop);
+
+    const media = css.match(/@media \(max-width: 640px\) \{[\s\S]*?\n\}/)?.[0];
+    expect(media).toBeDefined();
+    expect(media).toMatch(/:root \{\s*--mx-altura-rodape-legal: var\(--mx-altura-rodape-legal-celular\);\s*\}/);
+    expect(media).not.toContain('44px');
+    expect(media).not.toContain('!important');
   });
   it('tokens.css é exatamente o gerado do TS', () => {
     expect(css).toBe(gerarCss());

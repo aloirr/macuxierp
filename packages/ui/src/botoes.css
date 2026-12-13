@@ -573,7 +573,7 @@ h1 {
   bottom: 0;
   z-index: 35;
   width: 100%;
-  min-height: var(--mx-altura-rodape-legal);
+  min-height: 44px;
   box-sizing: border-box;
   background: var(--mx-cor-azul-noite);
   border-top: 1px solid var(--mx-rodape-borda);

@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
 import type { Cor, aliasCores, escala, papeis, pesos } from './tokens.js';
-import { cores } from './tokens.js';
+import { cores, rodapeLegal } from './tokens.js';
 
 /** Cor do token da marca como `var()`; nunca literal (T-0028). */
 export const cor = (nome: Cor | keyof typeof aliasCores): string =>
@@ -276,7 +276,8 @@ function cssSinoERodape(): string {
     regraCss('.mx-notif-rodape .mx-botao-secundario:hover:not(:disabled)', { background: 'transparent', textDecoration: 'underline' }) +
     regraCss('.mx-notif-rodape .mx-botao-secundario:disabled', { color: cor('textoApoio'), cursor: 'default' }) +
     regraCss('.mx-notif-rodape .mx-botao-secundario:focus-visible', focoVisivel) +
-    regraCss('.mx-rodape', { ...texto('pequeno'), position: 'sticky', bottom: 0, zIndex: 35, width: '100%', minHeight: 'var(--mx-altura-rodape-legal)', boxSizing: 'border-box', background: cor('azulNoite'), color: cor('claroNaFaixa'), borderTop: '1px solid var(--mx-rodape-borda)', boxShadow: 'var(--mx-sombra-rodape-legal)', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: `0 ${espaco.xs}px`, padding: `${espaco.md}px ${espaco.lg}px`, paddingBottom: `max(${espaco.md}px, env(safe-area-inset-bottom))` }) +
+    // ACH-3B-02: usa altura mínima base (44 px) em vez de var(--mx-altura-rodape-legal), evitando loop circular quando o ResizeObserver do shell mede .mx-rodape para atualizar --mx-altura-rodape-legal no :root.
+    regraCss('.mx-rodape', { ...texto('pequeno'), position: 'sticky', bottom: 0, zIndex: 35, width: '100%', minHeight: rodapeLegal.altura, boxSizing: 'border-box', background: cor('azulNoite'), color: cor('claroNaFaixa'), borderTop: '1px solid var(--mx-rodape-borda)', boxShadow: 'var(--mx-sombra-rodape-legal)', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: `0 ${espaco.xs}px`, padding: `${espaco.md}px ${espaco.lg}px`, paddingBottom: `max(${espaco.md}px, env(safe-area-inset-bottom))` }) +
     regraCss('.mx-rodape-link', { color: cor('branco'), textDecoration: 'underline', textUnderlineOffset: '3px' }) +
     regraCss('.mx-rodape-link:hover', { color: cor('branco'), opacity: 0.9, textDecorationThickness: '2px' }) +
     regraCss('.mx-rodape-link:focus-visible', focoVisivelEscuro) +
