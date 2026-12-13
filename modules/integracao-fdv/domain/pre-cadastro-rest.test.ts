@@ -300,9 +300,40 @@ describe('domínio REST /v1/pre-cadastros (T-0168 Fase 3D)', () => {
       ativo: true,
       status: 'pendente',
       situacao: 'recebido',
+      cliente_id: null,
+      cliente_external_id: null,
       documento_mascarado: '12.345.678/****-**',
       expurgado: false,
       deleted_at: null,
+    });
+
+    const aprovadoComExternalId = paraPreCadastroRest(
+      linhaBase({
+        situacao: 'aceito',
+        cliente_id: UUID_FIXO,
+        cliente_external_id: '  CLI-2B-PRE-01  ',
+        decidido_em: AGORA,
+      }),
+    );
+    expect(PreCadastroRest.parse(aprovadoComExternalId)).toMatchObject({
+      status: 'vinculado',
+      situacao: 'aceito',
+      cliente_id: UUID_FIXO,
+      cliente_external_id: 'CLI-2B-PRE-01',
+    });
+
+    const aprovadoEspacos = paraPreCadastroRest(
+      linhaBase({
+        situacao: 'aceito',
+        cliente_id: UUID_FIXO,
+        cliente_external_id: '   ',
+        decidido_em: AGORA,
+      }),
+    );
+    expect(PreCadastroRest.parse(aprovadoEspacos)).toMatchObject({
+      status: 'vinculado',
+      cliente_id: UUID_FIXO,
+      cliente_external_id: null,
     });
 
     const expurgado = paraPreCadastroRest(
@@ -322,6 +353,8 @@ describe('domínio REST /v1/pre-cadastros (T-0168 Fase 3D)', () => {
       razao_social: '—',
       documento_mascarado: null,
       status: 'recusado',
+      cliente_id: null,
+      cliente_external_id: null,
       motivo_codigo: 'ie_invalida',
       deleted_at: AGORA.toISOString(),
     });

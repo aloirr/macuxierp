@@ -62,6 +62,10 @@ const CAMPOS_PRE_CADASTRO = [
 ] as const;
 
 const COLUNAS_PRE_CADASTRO = CAMPOS_PRE_CADASTRO.map((c) => `c.${c}`).join(', ');
+const COLUNAS_PRE_CADASTRO_COM_CLIENTE = `${COLUNAS_PRE_CADASTRO}, COALESCE(NULLIF(BTRIM(cli.external_id), ''), cli.id::text) AS cliente_external_id`;
+const FROM_PRE_CADASTRO_COM_CLIENTE = `FROM integracao_fdv.cliente_recebido c
+      LEFT JOIN cadastros.cliente_identidade_rest cli
+        ON cli.tenant_id = c.tenant_id AND cli.id = c.cliente_id`;
 const RETURNING_PRE_CADASTRO = CAMPOS_PRE_CADASTRO.join(', ');
 
 export interface OpcoesRotasApiRestPreCadastros {
@@ -72,6 +76,21 @@ function uuidPadrao(): string {
   return globalThis.crypto.randomUUID();
 }
 
+async function resolverClienteExternalId(
+  tx: Transacao,
+  tenantId: string,
+  clienteId: string | null,
+): Promise<string | null> {
+  if (!clienteId) return null;
+  const [linha] = await tx.consultar<{ cliente_external_id: string | null }>(
+    `SELECT COALESCE(NULLIF(BTRIM(cli.external_id), ''), cli.id::text) AS cliente_external_id
+       FROM cadastros.cliente_identidade_rest cli
+      WHERE cli.tenant_id = $1 AND cli.id = $2::uuid`,
+    [tenantId, clienteId],
+  );
+  return linha?.cliente_external_id ?? null;
+}
+
 async function buscarPorIdentificador(
   tx: Transacao,
   tenantId: string,
@@ -80,10 +99,10 @@ async function buscarPorIdentificador(
 ): Promise<LinhaPreCadastroRest | null> {
   const coluna = identificador.tipo === 'uuid' ? 'c.id = $2::uuid' : 'c.external_id = $2::text';
   const valor = identificador.tipo === 'uuid' ? identificador.id : identificador.externalId;
-  const sufixo = travar ? ' FOR UPDATE' : '';
+  const sufixo = travar ? ' FOR UPDATE OF c' : '';
   const linhas = await tx.consultar<LinhaPreCadastroRest>(
-    `SELECT ${COLUNAS_PRE_CADASTRO}
-       FROM integracao_fdv.cliente_recebido c
+    `SELECT ${COLUNAS_PRE_CADASTRO_COM_CLIENTE}
+       ${FROM_PRE_CADASTRO_COM_CLIENTE}
       WHERE c.tenant_id = $1 AND ${coluna}${sufixo}`,
     [tenantId, valor],
   );
@@ -99,17 +118,17 @@ async function buscarExistenteParaCriacao(
 ): Promise<{ readonly motivo: 'external_id' | 'revisao'; readonly linha: LinhaPreCadastroRest } | null> {
   if (externalId !== null) {
     const porExt = await tx.consultar<LinhaPreCadastroRest>(
-      `SELECT ${COLUNAS_PRE_CADASTRO}
-         FROM integracao_fdv.cliente_recebido c
-        WHERE c.tenant_id = $1 AND c.external_id = $2 FOR UPDATE`,
+      `SELECT ${COLUNAS_PRE_CADASTRO_COM_CLIENTE}
+         ${FROM_PRE_CADASTRO_COM_CLIENTE}
+        WHERE c.tenant_id = $1 AND c.external_id = $2 FOR UPDATE OF c`,
       [tenantId, externalId],
     );
     if (porExt[0]) return { motivo: 'external_id', linha: porExt[0] };
   }
   const porRevisao = await tx.consultar<LinhaPreCadastroRest>(
-    `SELECT ${COLUNAS_PRE_CADASTRO}
-       FROM integracao_fdv.cliente_recebido c
-      WHERE c.tenant_id = $1 AND c.cliente_uuid = $2::uuid AND c.revisao = $3 FOR UPDATE`,
+    `SELECT ${COLUNAS_PRE_CADASTRO_COM_CLIENTE}
+       ${FROM_PRE_CADASTRO_COM_CLIENTE}
+      WHERE c.tenant_id = $1 AND c.cliente_uuid = $2::uuid AND c.revisao = $3 FOR UPDATE OF c`,
     [tenantId, clienteUuid, revisao],
   );
   if (porRevisao[0]) return { motivo: 'revisao', linha: porRevisao[0] };
@@ -180,8 +199,8 @@ export function criarRotasApiRestPreCadastros(opcoes: OpcoesRotasApiRestPreCadas
 
         const idxLimite = params.push(q.limite + 1);
         const linhas = await c.tx.consultar<LinhaPreCadastroRest>(
-          `SELECT ${COLUNAS_PRE_CADASTRO}
-             FROM integracao_fdv.cliente_recebido c
+          `SELECT ${COLUNAS_PRE_CADASTRO_COM_CLIENTE}
+             ${FROM_PRE_CADASTRO_COM_CLIENTE}
             WHERE ${condicoes.join(' AND ')}
             ORDER BY c.updated_at ASC, c.id ASC
             LIMIT $${idxLimite}`,
@@ -379,7 +398,8 @@ export function criarRotasApiRestPreCadastros(opcoes: OpcoesRotasApiRestPreCadas
           throw erroApiRest(404, 'NAO_ENCONTRADO', 'Pré-cadastro não encontrado.');
         }
 
-        const item = paraPreCadastroRest(atualizado);
+        const clienteExternalId = await resolverClienteExternalId(c.tx, tenantId, atualizado.cliente_id);
+        const item = paraPreCadastroRest({ ...atualizado, cliente_external_id: clienteExternalId });
 
         if (plano.decidiu) {
           // ADR 0027 §7.1 / RN-INF-23: thin event (somente identificadores, status e código — zero PII).
@@ -391,6 +411,7 @@ export function criarRotasApiRestPreCadastros(opcoes: OpcoesRotasApiRestPreCadas
               external_id: atualizado.external_id,
               status: item.status,
               ...(item.cliente_id ? { cliente_id: item.cliente_id } : {}),
+              ...(item.cliente_external_id ? { cliente_external_id: item.cliente_external_id } : {}),
               ...(item.motivo_codigo ? { motivo_codigo: item.motivo_codigo } : {}),
             },
           });
