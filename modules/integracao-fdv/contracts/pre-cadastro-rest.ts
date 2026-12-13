@@ -200,6 +200,7 @@ export const PreCadastroRest = z.object({
   status: StatusPreCadastroRest,
   situacao: SituacaoClienteRecebidoFdv,
   cliente_id: Uuid.nullable(),
+  cliente_external_id: z.string().nullable().optional(),
   motivo: z.string().max(MAX_MOTIVO_RETORNO_CLIENTE_FDV).nullable(),
   motivo_codigo: CodigoErroFdv.nullable(),
   erros: z.array(ErroCampoClienteFdv).max(ERROS_RECUSA_CLIENTE_MAX_FDV),

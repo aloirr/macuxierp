@@ -742,4 +742,187 @@ describe.skipIf(!PG_DISPONIVEL)('T-0168 Fase 3D — API REST /v1/pre-cadastros n
     expect(legado.itens).toHaveLength(3);
     expect(legado.itens.every((i) => i.documento_mascarado === '12.345.678/****-**')).toBe(true);
   });
+
+  it('Regressão 2B-04 / RN-INF-20: devolve cliente_external_id ao aprovar ou vincular pré-cadastro e null quando pendente/recusado (com RLS)', async () => {
+    const filialA = U();
+    const filialB = U();
+    const cliAprovadoId = U();
+    const cliVinculadoId = U();
+    const cliSemExtId = U();
+    const cliOutroTenantId = U();
+
+    await adm(
+      `INSERT INTO cadastros.filial (id, tenant_id, cnpj, razao_social, crt, logradouro, numero, bairro, municipio_ibge, uf, cep)
+       VALUES
+         ($1, $2, '45723174000110', 'Filial Matriz A', '1', 'Rua A', '10', 'Centro', '1302603', 'AM', '69000000'),
+         ($3, $4, '62823257000109', 'Filial Matriz B', '1', 'Rua B', '20', 'Centro', '1302603', 'AM', '69000000')`,
+      [filialA, tenantA, filialB, tenantB],
+    );
+
+    await adm(
+      `INSERT INTO cadastros.cliente (id, tenant_id, tipo_pessoa, documento, ind_ie_dest, razao_social, filial_id, external_id)
+       VALUES
+         ($1, $2, 'PJ', '11222333000181', '9', 'Oficina Aprovada LTDA', $3, 'CLI-2B-PRE-APROV'),
+         ($4, $2, 'PJ', '19131243000197', '9', 'Oficina Vinculada LTDA', $3, 'CLI-2B-PRE-VINC'),
+         ($5, $2, 'PF', '52998224725', '9', 'Cliente Sem External ID', $3, NULL),
+         ($6, $7, 'PJ', '27865757000102', '9', 'Cliente Tenant B', $8, 'CLI-TENANT-B-SECRETO')`,
+      [cliAprovadoId, tenantA, filialA, cliVinculadoId, cliSemExtId, cliOutroTenantId, tenantB, filialB],
+    );
+
+    // 1) Pré-cadastro criado (pendente): cliente_id e cliente_external_id devem ser null
+    const corpoAprov = {
+      external_id: 'PRE-2B04-APROV',
+      razao_social: 'Oficina Aprovada LTDA',
+      documento: CNPJ_VALIDO,
+    };
+    const postAprov = await chamarRest(tenantA, 'POST', '/pre-cadastros', {
+      cabecalhos: { [CABECALHO_IDEMPOTENCIA]: 'idem-2b04-post-aprov' },
+      corpo: corpoAprov,
+    });
+    expect(postAprov.status).toBe(201);
+    expect(PreCadastroRest.parse(postAprov.corpo)).toMatchObject({
+      status: 'pendente',
+      cliente_id: null,
+      cliente_external_id: null,
+    });
+
+    // 2) PATCH status=aprovado para cliente com external_id -> PATCH, GET /:id (UUID e ext:), GET lista,
+    //    PATCH idempotente, POST idempotente e thin event devolvem cliente_external_id = 'CLI-2B-PRE-APROV'
+    const patchAprov = await chamarRest(tenantA, 'PATCH', `/pre-cadastros/${postAprov.corpo.id}`, {
+      corpo: { status: 'aprovado', cliente_id: cliAprovadoId },
+      agora: new Date('2026-12-04T14:00:00.000Z'),
+    });
+    expect(patchAprov.status).toBe(200);
+    expect(PreCadastroRest.parse(patchAprov.corpo)).toMatchObject({
+      status: 'vinculado',
+      situacao: 'aceito',
+      cliente_id: cliAprovadoId,
+      cliente_external_id: 'CLI-2B-PRE-APROV',
+    });
+
+    const getAprovPorId = await chamarRest(tenantA, 'GET', `/pre-cadastros/${postAprov.corpo.id}`);
+    expect(getAprovPorId.status).toBe(200);
+    expect(PreCadastroRest.parse(getAprovPorId.corpo)).toMatchObject({
+      cliente_id: cliAprovadoId,
+      cliente_external_id: 'CLI-2B-PRE-APROV',
+    });
+
+    const getAprovPorExt = await chamarRest(tenantA, 'GET', '/pre-cadastros/ext:PRE-2B04-APROV');
+    expect(getAprovPorExt.status).toBe(200);
+    expect(PreCadastroRest.parse(getAprovPorExt.corpo)).toMatchObject({
+      cliente_id: cliAprovadoId,
+      cliente_external_id: 'CLI-2B-PRE-APROV',
+    });
+
+    // Repetição idempotente de PATCH (atribuicoes.length === 0) e de POST natural preservam cliente_external_id
+    const patchAprovRep = await chamarRest(tenantA, 'PATCH', `/pre-cadastros/${postAprov.corpo.id}`, {
+      corpo: { status: 'aprovado', cliente_id: cliAprovadoId },
+    });
+    expect(patchAprovRep.status).toBe(200);
+    expect(patchAprovRep.corpo.cliente_external_id).toBe('CLI-2B-PRE-APROV');
+
+    const postAprovRep = await chamarRest(tenantA, 'POST', '/pre-cadastros', {
+      cabecalhos: { [CABECALHO_IDEMPOTENCIA]: 'idem-2b04-post-aprov-rep' },
+      corpo: corpoAprov,
+    });
+    expect(postAprovRep.status).toBe(200);
+    expect(postAprovRep.corpo.cliente_external_id).toBe('CLI-2B-PRE-APROV');
+
+    // Thin event publicado na outbox também carrega cliente_external_id (somente identificador, zero PII)
+    const [evAprov] = await adm(
+      "SELECT payload->'payload' AS corpo FROM plataforma.evento WHERE tenant_id = $1 AND agregado_id = $2 AND nome = 'cadastros.pre_cadastro.decidido@1'",
+      [tenantA, postAprov.corpo.id],
+    );
+    expect(evAprov!.corpo).toEqual({
+      id: postAprov.corpo.id,
+      external_id: 'PRE-2B04-APROV',
+      status: 'vinculado',
+      cliente_id: cliAprovadoId,
+      cliente_external_id: 'CLI-2B-PRE-APROV',
+    });
+
+    // 3) PATCH status=vinculado para cliente com external_id -> devolve 'CLI-2B-PRE-VINC'
+    const postVinc = await chamarRest(tenantA, 'POST', '/pre-cadastros', {
+      cabecalhos: { [CABECALHO_IDEMPOTENCIA]: 'idem-2b04-post-vinc' },
+      corpo: { external_id: 'PRE-2B04-VINC', razao_social: 'Oficina Vinculada LTDA', documento: CNPJ_VALIDO },
+    });
+    expect(postVinc.status).toBe(201);
+
+    const patchVinc = await chamarRest(tenantA, 'PATCH', '/pre-cadastros/ext:PRE-2B04-VINC', {
+      corpo: { status: 'vinculado', cliente_id: cliVinculadoId },
+    });
+    expect(patchVinc.status).toBe(200);
+    expect(PreCadastroRest.parse(patchVinc.corpo)).toMatchObject({
+      status: 'vinculado',
+      cliente_id: cliVinculadoId,
+      cliente_external_id: 'CLI-2B-PRE-VINC',
+    });
+
+    const getVinc = await chamarRest(tenantA, 'GET', '/pre-cadastros/ext:PRE-2B04-VINC');
+    expect(getVinc.status).toBe(200);
+    expect(getVinc.corpo.cliente_external_id).toBe('CLI-2B-PRE-VINC');
+
+    // 4) Cliente sem external_id no ERP -> fallback para o próprio UUID do cliente (alinhado ao GET /v1/clientes)
+    const postSemExt = await chamarRest(tenantA, 'POST', '/pre-cadastros', {
+      cabecalhos: { [CABECALHO_IDEMPOTENCIA]: 'idem-2b04-post-sem-ext' },
+      corpo: { external_id: 'PRE-2B04-SEM-EXT', razao_social: 'Cliente Sem External ID', documento: CPF_VALIDO },
+    });
+    expect(postSemExt.status).toBe(201);
+
+    const patchSemExt = await chamarRest(tenantA, 'PATCH', `/pre-cadastros/${postSemExt.corpo.id}`, {
+      corpo: { status: 'aprovado', cliente_id: cliSemExtId },
+    });
+    expect(patchSemExt.status).toBe(200);
+    expect(PreCadastroRest.parse(patchSemExt.corpo)).toMatchObject({
+      status: 'vinculado',
+      cliente_id: cliSemExtId,
+      cliente_external_id: cliSemExtId,
+    });
+
+    // 5) Recusa e pendente -> cliente_external_id = null
+    const postRecusa = await chamarRest(tenantA, 'POST', '/pre-cadastros', {
+      cabecalhos: { [CABECALHO_IDEMPOTENCIA]: 'idem-2b04-post-recusa' },
+      corpo: { external_id: 'PRE-2B04-RECUSA', razao_social: 'Oficina Recusada', documento: CNPJ_VALIDO },
+    });
+    expect(postRecusa.status).toBe(201);
+
+    const patchRecusa = await chamarRest(tenantA, 'PATCH', `/pre-cadastros/${postRecusa.corpo.id}`, {
+      corpo: { status: 'recusado', motivo: 'Cadastro duplicado.' },
+    });
+    expect(patchRecusa.status).toBe(200);
+    expect(PreCadastroRest.parse(patchRecusa.corpo)).toMatchObject({
+      status: 'recusado',
+      cliente_id: null,
+      cliente_external_id: null,
+    });
+
+    const postPend = await chamarRest(tenantA, 'POST', '/pre-cadastros', {
+      cabecalhos: { [CABECALHO_IDEMPOTENCIA]: 'idem-2b04-post-pend' },
+      corpo: { external_id: 'PRE-2B04-PEND', razao_social: 'Oficina Pendente', documento: CNPJ_VALIDO },
+    });
+    expect(postPend.status).toBe(201);
+
+    // 6) Isolamento RLS: cliente_id de outro tenant nunca vaza external_id via cadastros.cliente_identidade_rest
+    const postRls = await chamarRest(tenantA, 'POST', '/pre-cadastros', {
+      cabecalhos: { [CABECALHO_IDEMPOTENCIA]: 'idem-2b04-post-rls' },
+      corpo: { external_id: 'PRE-2B04-RLS', razao_social: 'Oficina RLS', documento: CNPJ_VALIDO },
+    });
+    expect(postRls.status).toBe(201);
+    const patchRls = await chamarRest(tenantA, 'PATCH', `/pre-cadastros/${postRls.corpo.id}`, {
+      corpo: { status: 'aprovado', cliente_id: cliOutroTenantId },
+    });
+    expect(patchRls.status).toBe(200);
+    expect(patchRls.corpo.cliente_external_id).toBeNull();
+
+    // 7) Lista delta GET /pre-cadastros inclui cliente_external_id corretamente em cada item
+    const lista = await chamarRest(tenantA, 'GET', '/pre-cadastros', { consulta: { limite: '100' } });
+    expect(lista.status).toBe(200);
+    const porExt = new Map(RespostaListaPreCadastrosRest.parse(lista.corpo).itens.map((i) => [i.external_id, i]));
+    expect(porExt.get('PRE-2B04-APROV')?.cliente_external_id).toBe('CLI-2B-PRE-APROV');
+    expect(porExt.get('PRE-2B04-VINC')?.cliente_external_id).toBe('CLI-2B-PRE-VINC');
+    expect(porExt.get('PRE-2B04-SEM-EXT')?.cliente_external_id).toBe(cliSemExtId);
+    expect(porExt.get('PRE-2B04-RECUSA')?.cliente_external_id).toBeNull();
+    expect(porExt.get('PRE-2B04-PEND')?.cliente_external_id).toBeNull();
+    expect(porExt.get('PRE-2B04-RLS')?.cliente_external_id).toBeNull();
+  });
 });

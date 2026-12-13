@@ -48,6 +48,7 @@ export interface LinhaPreCadastroRest {
   readonly motivo: string | null;
   readonly erros: unknown;
   readonly cliente_id: string | null;
+  readonly cliente_external_id?: string | null;
   readonly recebido_em: Date | string;
   readonly decidido_em: Date | string | null;
   readonly payload_expurgado_em: Date | string | null;
@@ -408,6 +409,7 @@ export function paraPreCadastroRest(l: LinhaPreCadastroRest): PreCadastroRest {
     status: statusRestDaSituacao(l.situacao),
     situacao: l.situacao,
     cliente_id: l.cliente_id ?? null,
+    cliente_external_id: textoLimpo(l.cliente_external_id) ?? null,
     motivo: l.motivo ?? null,
     motivo_codigo: lgpd.erros[0]?.codigo ?? null,
     erros: lgpd.erros,
