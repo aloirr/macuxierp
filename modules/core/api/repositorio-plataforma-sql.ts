@@ -388,8 +388,13 @@ export class RepositorioPlataformaSql implements RepositorioPlataforma {
     return usuario(tx, `SELECT plataforma.${funcao}($1::uuid, $2::uuid, $3) u`, [p.id, p.usuario, p.request_id]);
   }
 
-  /** 0101: o banco conta as empresas que receberam; P0002 (empresa de destino inexistente) = 404. */
+  /**
+   * 0101: o banco conta as empresas que receberam; P0002 (empresa de destino inexistente) = 404.
+   * RN-CORE-49 (3A-05): a repetição devolve 0 (`repetida`). A mesma trava consultiva da função 0101 é tomada antes
+   * da conferência (reentrante na transação), então dois reenvios simultâneos não passam juntos.
+   */
   async publicarNotificacao(tx: Transacao, p: NotificacaoPublicar & { request_id: string }): Promise<number> {
+    await tx.consultar("SELECT pg_advisory_xact_lock(hashtextextended('core.notificacao:' || $1::uuid::text, 0))", [p.publicacao_id]);
     for (let cursor: string | undefined; ; ) {
       const pagina = await this.listarNotificacoes(tx, { cursor, limite: 200 });
       if (pagina.itens.some((x) => x.publicacao_id === p.publicacao_id)) return 0;
