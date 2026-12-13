@@ -74,8 +74,28 @@ describe('T-0152: redirecionamento das rotas antigas (308, com o `?`)', () => {
     ['/cadastros/oficiais', '/parametros/codigos-fiscais'],
     ['/cadastros/oficiais/cest', '/parametros/codigos-fiscais/cest'],
     ['/cadastros/oficiais/ibge', '/parametros/codigos-fiscais/ibge'],
+    ['/core/empresa/exportacao', '/empresa/dados-cadastrais'],
+    ['/cadastros/catalogo', '/cadastros/produtos'],
+    ['/fiscal/catalogo', '/fiscal/regras-fiscais/catalogo'],
+    ['/faturamento/epec-pendentes', '/faturamento/notas'],
   ])('%s -> %s', (antiga, nova) => {
     expect(seguir(antiga)).toBe(nova);
+  });
+  it('ACH-3B-20: os 4 redirects legados vêm antes das regras catch-all /:resto*', () => {
+    const r = redirecionamentosBko();
+    const primeiroCatchAll = r.findIndex((x) => x.source.includes('/:resto*'));
+    expect(primeiroCatchAll).toBeGreaterThan(0);
+    for (const [origem, destino] of [
+      ['/core/empresa/exportacao', '/empresa/dados-cadastrais'],
+      ['/cadastros/catalogo', '/cadastros/produtos'],
+      ['/fiscal/catalogo', '/fiscal/regras-fiscais/catalogo'],
+      ['/faturamento/epec-pendentes', '/faturamento/notas'],
+    ] as const) {
+      const idx = r.findIndex((x) => x.source === origem);
+      expect(idx, origem).toBeGreaterThanOrEqual(0);
+      expect(idx, `${origem} deve vir antes do catch-all`).toBeLessThan(primeiroCatchAll);
+      expect(r[idx]).toEqual({ source: origem, destination: destino, permanent: true });
+    }
   });
   it('Equipe e carteira (saiu na T-0151): a rota antiga e as filhas vão à Carteira de Parâmetros em 308', () => {
     const r = redirecionamentosBko();
