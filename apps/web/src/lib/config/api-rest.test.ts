@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { EVENTOS_WEBHOOK_ASSINAVEIS } from '@macuxierp/platform-sdk/api-v1';
 import {
   CAMINHO_OPENAPI_API_REST,
   EVENTOS_WEBHOOK_DESTAQUE,
@@ -197,7 +198,7 @@ describe('T-0168 Fase 4: lógica pura da tela Plataforma › Integração (API R
     expect(formatarUltimoEnvioWebhook(webhookBase as never, 'America/Manaus')).toBe('HMAC-SHA256 · 04/12 05:52 (200, 142 ms)');
     expect(situacaoWebhookApiRest({ ativo: true, pausado_em: ISO })).toEqual({ rotulo: 'Pausado por falhas', classeSelo: 'selo-aviso' });
     const eventosAtivos = GRUPOS_EVENTOS_WEBHOOK.flatMap((g) => g.eventos);
-    expect(eventosAtivos).toHaveLength(17);
+    expect(eventosAtivos).toHaveLength(EVENTOS_WEBHOOK_ASSINAVEIS.length);
     expect(eventosAtivos.some((e) => (e as string) === 'cadastros.catalogo_no.alterado@v1')).toBe(false);
     expect(EVENTOS_WEBHOOK_DESTAQUE).toHaveLength(6);
 

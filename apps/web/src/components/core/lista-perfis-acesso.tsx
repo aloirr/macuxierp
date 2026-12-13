@@ -29,14 +29,38 @@ import { resultadoErro, resultadoSucesso } from '@/lib/resultado-acao';
 
 export type FiltroSituacaoPerfil = 'ativos' | 'inativos' | 'todos';
 
-interface EstadoFormulario {
-  id: string | null;
-  codigo: string | null;
-  nomeOriginal: string;
+export interface SnapshotFormularioPerfil {
   nome: string;
   base_perfil: BasePerfilAcesso;
   escopo: string;
   permissoes: MatrizPerfisAcesso;
+}
+
+interface EstadoFormulario extends SnapshotFormularioPerfil {
+  id: string | null;
+  codigo: string | null;
+  nomeOriginal: string;
+  inicial: SnapshotFormularioPerfil;
+}
+
+/** Regra pura (ACH-3B-06): detecta alterações não salvas no nome, perfil base, escopo ou matriz de permissões. */
+export function perfilAcessoAlterado(
+  inicial: SnapshotFormularioPerfil,
+  atual: SnapshotFormularioPerfil,
+): boolean {
+  if (
+    atual.nome !== inicial.nome
+    || atual.base_perfil !== inicial.base_perfil
+    || atual.escopo !== inicial.escopo
+  ) {
+    return true;
+  }
+  for (const mod of MODULOS_MATRIZ_PERFIL) {
+    for (const verbo of VERBOS_MATRIZ_PERFIL) {
+      if (atual.permissoes[mod][verbo] !== inicial.permissoes[mod][verbo]) return true;
+    }
+  }
+  return false;
 }
 
 const FORM_ID = 'form-perfil-acesso-empresa';
@@ -165,14 +189,22 @@ export function ListaPerfisAcesso({
     const modelo = origemCopia
       ? { escopo: origemCopia.escopo, permissoes: clonarMatriz(origemCopia.permissoes) }
       : matrizDaBase(perfis, base);
+    const nomeInicial = origemCopia ? `${origemCopia.nome} (cópia)`.slice(0, 60) : '';
+    const baseInicial = origemCopia ? origemCopia.base_perfil : base;
     setForm({
       id: null,
       codigo: null,
       nomeOriginal: '',
-      nome: origemCopia ? `${origemCopia.nome} (cópia)`.slice(0, 60) : '',
-      base_perfil: origemCopia ? origemCopia.base_perfil : base,
+      nome: nomeInicial,
+      base_perfil: baseInicial,
       escopo: modelo.escopo,
       permissoes: modelo.permissoes,
+      inicial: {
+        nome: nomeInicial,
+        base_perfil: baseInicial,
+        escopo: modelo.escopo,
+        permissoes: clonarMatriz(modelo.permissoes),
+      },
     });
   };
 
@@ -191,6 +223,12 @@ export function ListaPerfisAcesso({
       base_perfil: p.base_perfil,
       escopo: p.escopo,
       permissoes: clonarMatriz(p.permissoes),
+      inicial: {
+        nome: p.nome,
+        base_perfil: p.base_perfil,
+        escopo: p.escopo,
+        permissoes: clonarMatriz(p.permissoes),
+      },
     });
   };
 
@@ -346,6 +384,7 @@ export function ListaPerfisAcesso({
   ];
 
   const ehAdminTravado = form?.codigo === 'administrador';
+  const formAlterado = form ? perfilAcessoAlterado(form.inicial, form) : false;
 
   return (
     <>
@@ -400,13 +439,14 @@ export function ListaPerfisAcesso({
         <Dialogo
           tamanho="media"
           titulo={form.id ? `Editar perfil · ${form.nomeOriginal}` : 'Novo perfil'}
+          alterado={formAlterado}
           aoFechar={fecharForm}
-          rodape={(
+          rodape={({ pedirFechar }) => (
             <>
               <button type="submit" form={FORM_ID} className="mx-botao" disabled={pendente}>
                 {pendente ? 'Salvando…' : 'Salvar'}
               </button>
-              <button type="button" className="mx-botao-secundario" disabled={pendente} onClick={fecharForm}>
+              <button type="button" className="mx-botao-secundario" disabled={pendente} onClick={pedirFechar}>
                 Cancelar
               </button>
             </>

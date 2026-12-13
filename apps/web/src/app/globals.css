@@ -598,6 +598,9 @@ button.link { background: none; border: 0; padding: 0; color: inherit; font: inh
 .busca-lista input, .busca-usuarios { height: var(--mx-medida-altura-campo); width: 100%; padding: 0 12px; border: 1px solid var(--mx-cor-borda-campo); border-radius: 6px; font: inherit; font-size: var(--mx-tamanho-texto); background: var(--mx-cor-branco); color: var(--mx-cor-grafite); box-sizing: border-box; }
 .etiqueta-ultimo-admin { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: var(--mx-cor-nevoa); color: var(--mx-cor-texto-secundario); font-size: var(--mx-tamanho-micro); white-space: nowrap; }
 .rodape-pagina { position: sticky; bottom: var(--mx-altura-rodape-legal, 44px); z-index: 25; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 8px; margin: 16px 0 0; padding: 12px 0; background: var(--mx-cor-perola); border-top: 1px solid var(--mx-cor-borda-tabela); box-shadow: var(--mx-sombra-rodape); }
+/* ACH-3B-02: desacopla min-height do rodapé legal da variável dinâmica (evita loop ao redimensionar) e define fallback SSR em <= 640 px antes do ResizeObserver. */
+.mx-rodape { min-height: 44px; }
+@media (max-width: 640px) { :root { --mx-altura-rodape-legal: 96px; } }
 .rodape-alvo { display: contents; }
 .rodape-estado { margin: 0 0 0 8px; }
 /* Botões embaixo e juntos (regra 12): os da ficha à esquerda, o Suspender (vermelho) sozinho à direita. */
@@ -1256,7 +1259,7 @@ table.mx-tabela.lic-tabela tbody tr.lic-linha-excecao-erro td:first-child { box-
 .setup-diag--aviso { background: var(--mx-cor-aviso-fundo); border-color: var(--mx-cor-aviso-texto); color: var(--mx-cor-aviso-texto); }
 .setup-diag--erro { background: var(--mx-cor-erro-fundo); border-color: var(--mx-cor-erro-texto); color: var(--mx-cor-erro-texto); }
 .setup-barra-botoes { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; box-sizing: border-box; }
-.rodape-pagina.setup-barra-botoes { position: sticky; bottom: 0; margin: auto 0 0; padding: 12px 24px; background: var(--mx-cor-branco); border-top: 1px solid var(--mx-cor-borda-tabela); box-shadow: none; z-index: 20; }
+.rodape-pagina.setup-barra-botoes { position: sticky; bottom: var(--mx-altura-rodape-legal, 44px); margin: auto 0 0; padding: 12px 24px; background: var(--mx-cor-branco); border-top: 1px solid var(--mx-cor-borda-tabela); box-shadow: none; z-index: 25; }
 .setup-barra-interna { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--mx-cor-borda-tabela); }
 @media (max-width: 640px) {
   .setup-barra-marca { padding: 12px 14px; }

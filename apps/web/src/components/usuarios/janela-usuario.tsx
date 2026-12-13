@@ -36,11 +36,28 @@ const ListaSuperiores = z.object({ itens: z.array(z.object({ id: z.string(), nom
 
 interface Superior { id: string; nome: string; perfil?: string | undefined }
 
+/** Regra pura (ACH-3B-06): detecta alterações não salvas nos campos da janela de usuário. */
+export function usuarioAlterado(
+  iniciais: ValoresUsuario,
+  atual: ValoresUsuario,
+  senha = '',
+): boolean {
+  return (
+    atual.nome !== iniciais.nome
+    || atual.email !== iniciais.email
+    || atual.perfil !== iniciais.perfil
+    || atual.filial_id !== iniciais.filial_id
+    || atual.superior_id !== iniciais.superior_id
+    || atual.acessa_sistema !== iniciais.acessa_sistema
+    || senha !== ''
+  );
+}
+
 /** Janela sobre a lista: título, tamanho grande (tem abas) e a volta à lista pela URL (padrão T-0147). */
 export function JanelaUsuario({ usuario, filiais, urlDaLista, fuso }: { usuario?: UsuarioDaJanela | undefined; filiais: readonly Opcao[]; urlDaLista: string; fuso: string }) {
   return (
     <JanelaCadastro titulo={usuario ? T.tituloEditar(usuario.nome) : T.tituloNovo} tamanho="grande" urlDaLista={urlDaLista} salvo={T.salvo}>
-      <ConteudoDaJanela usuario={usuario} filiais={filiais} fuso={fuso} />
+      <ConteudoDaJanela key={usuario?.id ?? 'novo'} usuario={usuario} filiais={filiais} fuso={fuso} />
     </JanelaCadastro>
   );
 }
@@ -61,7 +78,8 @@ function ConteudoDaJanela({ usuario, filiais, fuso }: { usuario?: UsuarioDaJanel
 function DadosCadastrais({ usuario, filiais, fuso, rodape }: { usuario?: UsuarioDaJanela | undefined; filiais: readonly Opcao[]; fuso: string; rodape: HTMLElement | null }) {
   const janela = useJanela();
   const idForm = useId();
-  const [valores, setValores] = useState<ValoresUsuario>(() => valoresIniciais(usuario));
+  const iniciais = useMemo(() => valoresIniciais(usuario), [usuario]);
+  const [valores, setValores] = useState<ValoresUsuario>(iniciais);
   const [erros, setErros] = useState<Record<string, string>>({});
   const [resultado, chaveResultado, mostrar, limpar] = useResultado();
   const [ocupado, setOcupado] = useState(false);
@@ -76,6 +94,13 @@ function DadosCadastrais({ usuario, filiais, fuso, rodape }: { usuario?: Usuario
   const pedeSenha = emailMudou(valores, usuario);
   const comHierarquia = mostraHierarquia(valores.perfil);
   const modoLiberar = !usuario && identidadeRemota?.encontrada === true;
+  const estaAlterado = usuarioAlterado(iniciais, valores, senha);
+  const marcarAlterado = janela?.marcarAlterado;
+
+  useEffect(() => {
+    marcarAlterado?.(estaAlterado);
+    return () => marcarAlterado?.(false);
+  }, [estaAlterado, marcarAlterado]);
 
   useEffect(() => {
     if (usuario) return;
@@ -150,7 +175,10 @@ function DadosCadastrais({ usuario, filiais, fuso, rodape }: { usuario?: Usuario
         filial_ids: [valores.filial_id],
       });
       setOcupado(false);
-      if (r.ok) return janela?.salvou(r.mensagem);
+      if (r.ok) {
+        marcarAlterado?.(false);
+        return janela?.salvou(r.mensagem);
+      }
       mostrar(resultadoErro(r.mensagem));
       return;
     }
@@ -166,7 +194,10 @@ function DadosCadastrais({ usuario, filiais, fuso, rodape }: { usuario?: Usuario
     chave.current = aposResposta(estado, Boolean(r.definitivo));
     setOcupado(false);
     setSenha(''); // a senha de quem edita não fica em estado depois do envio
-    if (r.ok) return janela?.salvou(r.emailEnviado ? AVISO_USUARIO_CRIADO_COM_EMAIL : undefined);
+    if (r.ok) {
+      marcarAlterado?.(false);
+      return janela?.salvou(r.emailEnviado ? AVISO_USUARIO_CRIADO_COM_EMAIL : undefined);
+    }
     const falha = errosDaApi(r);
     setErros(falha.campos);
     if (falha.geral) mostrar(resultadoErro(falha.geral));
@@ -179,7 +210,10 @@ function DadosCadastrais({ usuario, filiais, fuso, rodape }: { usuario?: Usuario
     setOcupado(true);
     const r = await escrever({ metodo: 'POST', caminho: `${API_USUARIOS}/${usuario.id}/senha-temporaria` });
     setOcupado(false);
-    if (r.ok) return janela?.salvou(AVISO_SENHA_ENVIADA);
+    if (r.ok) {
+      marcarAlterado?.(false);
+      return janela?.salvou(AVISO_SENHA_ENVIADA);
+    }
     mostrar(resultadoErro(r.mensagem));
   }
 
@@ -188,7 +222,7 @@ function DadosCadastrais({ usuario, filiais, fuso, rodape }: { usuario?: Usuario
       <button className="mx-botao" type="submit" form={idForm} disabled={ocupado} data-testid={modoLiberar ? 'usuario-liberar-acesso' : undefined}>
         {ocupado ? T.salvando : modoLiberar ? 'Liberar acesso' : usuario ? T.salvar : T.criar}
       </button>
-      {janela && <a className="mx-botao-secundario" href={janela.urlDaLista} onClick={(e) => { e.preventDefault(); janela.fechar(); }}>{T.cancelar}</a>}
+      {janela && <a className="mx-botao-secundario" href={janela.urlDaLista} onClick={(e) => { e.preventDefault(); janela.pedirFechar(); }}>{T.cancelar}</a>}
       {podeEnviarSenhaTemporaria(usuario) && <button className="mx-botao-secundario" type="button" disabled={ocupado} onClick={() => setConfirmandoEnvio(true)}>{T.enviarSenha}</button>}
     </>
   );
