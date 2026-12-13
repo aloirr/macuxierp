@@ -274,6 +274,9 @@ describe('CSS e pacote', () => {
     expect(rod).toMatch(/bottom: 0;/);
     expect(rod).toMatch(/z-index: 35;/);
     expect(rod).toMatch(/width: 100%;/);
+    // ACH-3B-02: min-height usa o piso base (44 px) e não var(--mx-altura-rodape-legal), permitindo ResizeObserver encolher/crescer sem loop.
+    expect(rod).toMatch(/min-height: 44px;/);
+    expect(rod).not.toMatch(/min-height: var\(--mx-altura-rodape-legal\)/);
     expect(rod).toMatch(/box-sizing: border-box;/);
     expect(rod).toMatch(/background: var\(--mx-cor-azul-noite\);/);
     expect(rod).toMatch(/color: var\(--mx-cor-claro-na-faixa\);/);
