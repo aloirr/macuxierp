@@ -36,6 +36,7 @@ if [ -s "$PASTA/certs/dbaas-ca.pem" ]; then
 fi
 
 umask 077
+[ -f "$PASTA/imagens.mail.env" ] && cp -a "$PASTA/imagens.mail.env" "$PASTA/imagens.mail.env.bak" || rm -f "$PASTA/imagens.mail.env.bak"
 cat > "$PASTA/imagens.mail.env.tmp" <<EOF
 MACUXIERP_IMAGEM_MAIL=$IMAGEM
 MACUXIERP_VERSAO_MAIL=$VERSAO
@@ -54,18 +55,32 @@ if [ -f "$PASTA/segredos.env" ]; then
 fi
 ENV_FILES+=(--env-file "$PASTA/imagens.mail.env")
 
-docker pull "$IMAGEM"
+docker image inspect "$IMAGEM" >/dev/null 2>&1 || docker pull "$IMAGEM"
 
-MACUXIERP_REDE_TUNEL="$REDE_TUNEL" \
-docker compose \
-  --project-name macuxierp-mail \
-  -f "$PASTA/compose.mail.yml" \
-  "${ENV_FILES[@]}" \
-  up -d --no-deps --remove-orphans macuxierp-mail
+subir_mail() {
+  MACUXIERP_REDE_TUNEL="$REDE_TUNEL" \
+  docker compose \
+    --project-name macuxierp-mail \
+    -f "$PASTA/compose.mail.yml" \
+    "${ENV_FILES[@]}" \
+    up -d --no-deps --remove-orphans macuxierp-mail
+}
+
+rollback_mail() {
+  echo "[implantar-mail] ERRO: macuxierp-mail falhou — restaurando snapshot anterior" >&2
+  if [ -f "$PASTA/imagens.mail.env.bak" ]; then
+    mv -f "$PASTA/imagens.mail.env.bak" "$PASTA/imagens.mail.env"
+    subir_mail || true
+  fi
+  exit 1
+}
+
+subir_mail || rollback_mail
 
 for i in $(seq 1 30); do
   cid="$(MACUXIERP_REDE_TUNEL="$REDE_TUNEL" docker compose --project-name macuxierp-mail -f "$PASTA/compose.mail.yml" "${ENV_FILES[@]}" ps -q macuxierp-mail | head -n 1)"
-  if [ -n "$cid" ] && docker exec "$cid" node -e "fetch('http://127.0.0.1:8200/saude').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))" >/dev/null 2>&1; then
+  if [ -n "$cid" ] && docker exec "$cid" node -e "fetch('http://127.0.0.1:8200/saude').then(r=>r.json()).then(d=>{if(d.ok===true&&d.banco==='ok'&&(process.argv[1]==='dev'||d.versao===process.argv[1]))process.exit(0);process.exit(1)}).catch(()=>process.exit(1))" "$VERSAO" >/dev/null 2>&1; then
+    rm -f "$PASTA/imagens.mail.env.bak"
     echo "[implantar-mail] macuxierp-mail saudável (versao=$VERSAO, sem reiniciar ERP/FDV)"
     exit 0
   fi
@@ -73,4 +88,4 @@ for i in $(seq 1 30); do
 done
 
 echo "[implantar-mail] ERRO: macuxierp-mail não respondeu /saude em 60 s" >&2
-exit 1
+rollback_mail

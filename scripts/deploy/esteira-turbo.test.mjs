@@ -445,4 +445,76 @@ exit 0
     assert.notEqual(instFalha.status, 0, 'instalar-pacote.sh não pode engolir falha ao subir macuxierp-mail');
     assert.match(instFalha.stderr, /port is already allocated/);
   });
+
+  it('3A-04: manifesto Ed25519 aceita mail e mail-publicar.yml/implantar-mail.sh exigem ci-ok, trava aloirr, assinatura e rollback', () => {
+    const { publicaPem, privadaPem } = gerarParChavesEd25519();
+    const sha40 = 'b'.repeat(40);
+    const man = serializarManifesto({
+      produto: 'mail',
+      versao: 'mail-bbbbbbb',
+      sha: sha40,
+      pacote_arquivo: 'macuxierp-mail-mail-bbbbbbb.tar.zst',
+      pacote_sha256: 'c'.repeat(64),
+      sha256sums_interno_sha256: 'd'.repeat(64),
+      imagens_digests: { 'macuxierp-mail': 'sha256:eee' },
+      mail_incluido: true,
+      migracao_head: 'mail-sem-migracao',
+      issue_numero: 1775,
+      aprovado_por: 'aloirr',
+      aprovado_em_utc: '2026-12-13T14:00:00.000Z',
+    });
+    const sig = assinarManifestoJson(man, privadaPem);
+    const ok = verificarManifestoAssinado({
+      manifestoJson: man,
+      assinaturaB64: sig,
+      chavePublicaPem: publicaPem,
+      pacoteSha256Esperado: 'c'.repeat(64),
+      sha256sumsInternoEsperado: 'd'.repeat(64),
+      produtoEsperado: 'mail',
+    });
+    assert.equal(ok.ok, true);
+    assert.equal(ok.manifesto.produto, 'mail');
+
+    const erradoProd = verificarManifestoAssinado({
+      manifestoJson: man,
+      assinaturaB64: sig,
+      chavePublicaPem: publicaPem,
+      produtoEsperado: 'erp',
+    });
+    assert.equal(erradoProd.ok, false);
+
+    const adulterado = verificarManifestoAssinado({
+      manifestoJson: man.replace('mail-bbbbbbb', 'mail-adulter'),
+      assinaturaB64: sig,
+      chavePublicaPem: publicaPem,
+    });
+    assert.equal(adulterado.ok, false);
+
+    const yml = readFileSync(path.join(DIR_REPO, '.github/workflows/mail-publicar.yml'), 'utf8');
+    assert.match(yml, /issue_aprovacao:/);
+    assert.match(yml, /check-runs.*--paginate --jq '\.check_runs\[\] \| @json'/);
+    assert.match(yml, /comments.*--paginate --jq '\.\[\] \| @json'/);
+    assert.match(yml, /github-actions\[bot\]/);
+    assert.match(yml, /"ci-ok"/);
+    assert.match(yml, /"aloirr"/);
+    assert.match(yml, /MACUXI_PACOTE_ED25519_PRIV/);
+    assert.match(yml, /manifesto-pacote\.mjs"\s+verificar/);
+    assert.match(yml, /\/etc\/macuxi\/pacote-ed25519\.pub/);
+    const idxVer = yml.indexOf('manifesto-pacote.mjs" verificar');
+    const idxLoad = yml.lastIndexOf('docker load');
+    assert.ok(idxVer > 0 && idxLoad > idxVer, 'verificação Ed25519 deve preceder docker load');
+    assert.match(yml, /flock -w 300 \/var\/lock\/macuxi-producao-vm\.lock/);
+    assert.match(yml, /docker exec "\$cid" node -e "fetch\('http:\/\/127\.0\.0\.1:8200\/saude'\)/);
+    assert.match(yml, /d\.ok===true&&d\.banco==='ok'&&d\.versao===process\.argv\[1\]/);
+    assert.match(yml, /STAGE="\$\(ssh -l "\$USUARIO" prod 'mktemp -d'\)"/);
+    assert.match(yml, /imagens\.mail\.env\.bak/);
+    assert.match(yml, /rollback_mail/);
+
+    const impMail = readFileSync(path.join(DIR_PROD, 'implantar-mail.sh'), 'utf8');
+    assert.match(impMail, /imagens\.mail\.env\.bak/);
+    assert.match(impMail, /rollback_mail/);
+    assert.match(impMail, /docker image inspect "\$IMAGEM"/);
+    assert.match(impMail, /d\.ok===true&&d\.banco==='ok'/);
+  });
 });
+
