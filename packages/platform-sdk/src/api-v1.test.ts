@@ -679,7 +679,9 @@ describe('RN-INF-23 — Webhooks: assinatura HMAC-SHA256, anti-replay ±5 min, j
       expect(ev.endsWith('@v1')).toBe(true);
       expect(EventoWebhookApiRest.safeParse(ev).success).toBe(true);
     }
-    expect(EVENTOS_WEBHOOK_API_REST).toHaveLength(18);
+    expect(EVENTOS_WEBHOOK_API_REST).toHaveLength(19);
+    expect(EVENTOS_WEBHOOK_API_REST).toContain('pedido.pedido.retorno_operacional@v1');
+    expect(ESCOPOS_POR_EVENTO_WEBHOOK['pedido.pedido.retorno_operacional@v1']).toEqual(['pedidos:webhook']);
     expect(EVENTOS_WEBHOOK_API_REST).not.toContain('cadastros.catalogo_no.alterado@v1');
     for (const ev of EVENTOS_WEBHOOK_API_REST) {
       expect(ev.endsWith('@v1')).toBe(true);

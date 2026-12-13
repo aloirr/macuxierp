@@ -419,4 +419,67 @@ describe('peças puras', () => {
     for (const f of familias) expect(await c.conferir({ usuario_id: ADM, tenant_id: TENANT, perfil: 'administrador', filial_ids: [], sessao_id: f }, 'GET', undefined, log)).toBeNull();
     expect(c.tamanho).toBe(2);
   });
+
+  it('2A-03: esquecerUsuario, esquecerTenant e esquecerTodos limpam seletivamente o cache de 30s', async () => {
+    const repo = new RepositorioAuthMemoria();
+    const relogio = new RelogioFixo(INICIO);
+    const c = new ConferenciaInatividade(new BancoMemoria(), repo, relogio, 10);
+    const tenantB = '1d6b6a4e-3c1f-4b8e-9d2a-5f7e8c9a1b2d';
+    const user2 = '2f2e3d4c-5b6a-4789-8a9b-0c1d2e3f4a5c';
+    const f1 = '5d6e7f8a-9b0c-4d1e-8f2a-4b5c6d7e8f01';
+    const f2 = '5d6e7f8a-9b0c-4d1e-8f2a-4b5c6d7e8f02';
+    const f3 = '5d6e7f8a-9b0c-4d1e-8f2a-4b5c6d7e8f03';
+    const f4 = '5d6e7f8a-9b0c-4d1e-8f2a-4b5c6d7e8f04';
+    const mk = (familia: string, tenant_id: string, usuario_id: string): SessaoRefresh => ({
+      id: familia,
+      tenant_id,
+      usuario_id,
+      familia,
+      refresh_hash: familia,
+      expira_em: new Date(INICIO.getTime() + 30 * 24 * HORA),
+      revogada_em: null,
+      iniciada_em: INICIO,
+      ultimo_uso_em: INICIO,
+    });
+    repo.sessoes.push(mk(f1, TENANT, ADM), mk(f2, TENANT, ADM), mk(f3, TENANT, user2), mk(f4, tenantB, user2));
+    const log = { info: () => undefined };
+    await c.conferir({ usuario_id: ADM, tenant_id: TENANT, perfil: 'administrador', filial_ids: [], sessao_id: f1 }, 'GET', undefined, log);
+    await c.conferir({ usuario_id: ADM, tenant_id: TENANT, perfil: 'administrador', filial_ids: [], sessao_id: f2 }, 'GET', undefined, log);
+    await c.conferir({ usuario_id: user2, tenant_id: TENANT, perfil: 'gerente', filial_ids: [], sessao_id: f3 }, 'GET', undefined, log);
+    await c.conferir({ usuario_id: user2, tenant_id: tenantB, perfil: 'gerente', filial_ids: [], sessao_id: f4 }, 'GET', undefined, log);
+    expect(c.tamanho).toBe(4);
+
+    // esquecerUsuario preservando f1 remove apenas f2
+    c.esquecerUsuario(ADM, f1);
+    expect(c.tamanho).toBe(3);
+
+    // esquecerTenant(TENANT) remove f1 e f3, mantendo f4 (tenantB)
+    c.esquecerTenant(TENANT);
+    expect(c.tamanho).toBe(1);
+
+    // esquecerTodos remove o restante
+    c.esquecerTodos();
+    expect(c.tamanho).toBe(0);
+  });
+
+  it('2A-03: POST /v1/auth/sair sem cookie revoga a família do Bearer JWT e derruba /v1/auth/eu em 0ms; /eu rejeita tenant suspenso', async () => {
+    const m = await montar();
+    const token = tokenLongo(m);
+    expect((await eu(m, token)).statusCode).toBe(200);
+
+    // Sair só com Bearer (sem cookie): revoga sessão e limpa cache imediatamente
+    const sair = await m.app.inject({ method: 'POST', url: '/v1/auth/sair', headers: { authorization: `Bearer ${token}` } });
+    expect(sair.statusCode).toBe(204);
+    expect(vivas(m)).toHaveLength(0);
+    expect((await eu(m, token)).statusCode).toBe(401);
+    expect((await renovar(m)).statusCode).toBe(401);
+
+    // Novo login + tenant suspenso: /v1/auth/eu recusa imediatamente mesmo sem sid no JWT
+    const m2 = await montar();
+    const { sessao_id: _sem, ...semSid } = lerTokenAcesso(m2.sessao.token, JWT_SEGREDO_DE_TESTE, m2.relogio.agora())!;
+    const jwtLegado = emitirTokenAcesso(semSid, JWT_SEGREDO_DE_TESTE, m2.relogio.agora(), 3600).token;
+    m2.repo.tenants[0]!.situacao = 'suspenso';
+    expect((await eu(m2, jwtLegado)).statusCode).toBe(401);
+    expect((await renovar(m2)).statusCode).toBe(401);
+  });
 });

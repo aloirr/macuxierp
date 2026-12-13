@@ -229,35 +229,45 @@ export class ServicoAuth {
    * sem uso ou 12 h desde o login = a família revogada (gravada antes do 401) e 401 `SESSAO_EXPIRADA` com o motivo
    * (`aoExpirar` registra o log). A linha nova copia o início e o último uso da família.
    */
-  async renovar(refresh: string | undefined, aoExpirar?: (d: { tenant_id: string; usuario_id: string; motivo: MotivoExpiracaoSessao }) => void): Promise<ResultadoLogin> {
+  async renovar(
+    refresh: string | undefined,
+    aoExpirar?: (d: { tenant_id: string; usuario_id: string; motivo: MotivoExpiracaoSessao }) => void,
+    aoRevogarFamilia?: (familia: string) => void,
+  ): Promise<ResultadoLogin> {
     const tenantId = refresh ? tenantDoRefresh(refresh) : null;
     if (!refresh || !tenantId) throw erros.naoAutenticado();
     const agora = this.relogio.agora();
-    const resultado = await this.banco.comTenant(tenantId, async (tx) => {
+    type SaidaRenovar = ResultadoLogin | { revogada: string } | { expirou: MotivoExpiracaoSessao; usuario_id: string; familia: string } | null;
+    const resultado = await this.banco.comTenant(tenantId, async (tx): Promise<SaidaRenovar> => {
       const atual = await this.repo.sessaoPorHash(tx, hashRefresh(refresh));
       if (!atual) return null;
       if (atual.revogada_em) {
         // Reuso: alguém tem uma cópia do refresh. Derruba a família inteira (o dono legítimo entra de novo).
         await this.repo.revogarFamilia(tx, atual.familia, agora);
-        return 'reuso' as const;
+        return { revogada: atual.familia };
       }
-      if (atual.expira_em.getTime() <= agora.getTime()) return null;
+      if (atual.expira_em.getTime() <= agora.getTime()) return { revogada: atual.familia };
       // Expirada: devolvida, não lançada, para a revogação da `sessao_tocar` ser gravada.
       const toque = await this.repo.tocarSessao(tx, atual.familia, false, LIMITES_SESSAO_BKO, agora);
-      if (toque.estado === 'inatividade' || toque.estado === 'limite') return { expirou: toque.estado, usuario_id: atual.usuario_id };
+      if (toque.estado === 'inatividade' || toque.estado === 'limite') return { expirou: toque.estado, usuario_id: atual.usuario_id, familia: atual.familia };
       const marcos = marcosOuErro(toque);
-      if (marcos instanceof ErroApi) return null;
-      const usuario = await this.repo.usuarioPorId(tx, atual.usuario_id);
-      if (!usuario || !usuario.ativo) {
+      if (marcos instanceof ErroApi) return { revogada: atual.familia };
+      const [usuario, tenant] = await Promise.all([this.repo.usuarioPorId(tx, atual.usuario_id), this.repo.tenantPorId(tx, tenantId)]);
+      if (!usuario || !usuario.ativo || !tenant || tenant.situacao !== 'ativo') {
         await this.repo.revogarFamilia(tx, atual.familia, agora);
-        return null;
+        return { revogada: atual.familia };
       }
       await this.repo.revogarSessao(tx, atual.id, agora);
       // O motivo 'temporaria' segue enquanto a troca obrigatória estiver pendente.
       return this.abrirSessao(tx, usuario, atual.familia, agora, usuario.deve_trocar_senha ? lerMarcaTemporaria(refresh.split('.')[2]) : {}, marcos);
     });
-    if (!resultado || resultado === 'reuso') throw erros.naoAutenticado();
+    if (!resultado) throw erros.naoAutenticado();
+    if ('revogada' in resultado) {
+      aoRevogarFamilia?.(resultado.revogada);
+      throw erros.naoAutenticado();
+    }
     if ('expirou' in resultado) {
+      aoRevogarFamilia?.(resultado.familia);
       aoExpirar?.({ tenant_id: tenantId, usuario_id: resultado.usuario_id, motivo: resultado.expirou });
       throw erroSessaoExpirada(resultado.expirou);
     }
@@ -269,7 +279,12 @@ export class ServicoAuth {
    * situação (o aviso) e verdadeiro no "Continuar". Não reabre sessão expirada: 60 min sem uso ou 12 h = família
    * revogada (gravada) e 401 `SESSAO_EXPIRADA`; refresh ausente, revogado ou vencido = 401 `NAO_AUTENTICADO`.
    */
-  async situacao(refresh: string | undefined, contarUso: boolean, aoExpirar?: (d: { tenant_id: string; usuario_id: string; motivo: MotivoExpiracaoSessao }) => void): Promise<MarcosAtivos & { familia: string }> {
+  async situacao(
+    refresh: string | undefined,
+    contarUso: boolean,
+    aoExpirar?: (d: { tenant_id: string; usuario_id: string; motivo: MotivoExpiracaoSessao }) => void,
+    aoRevogarFamilia?: (familia: string) => void,
+  ): Promise<MarcosAtivos & { familia: string }> {
     const tenantId = refresh ? tenantDoRefresh(refresh) : null;
     if (!refresh || !tenantId) throw erros.naoAutenticado();
     const agora = this.relogio.agora();
@@ -280,19 +295,43 @@ export class ServicoAuth {
     });
     const marcos = marcosOuErro(r?.toque ?? null);
     if (!(marcos instanceof ErroApi)) return { ...marcos, familia: r!.atual.familia };
-    if (r && (r.toque.estado === 'inatividade' || r.toque.estado === 'limite')) aoExpirar?.({ tenant_id: tenantId, usuario_id: r.atual.usuario_id, motivo: r.toque.estado });
+    if (r) {
+      aoRevogarFamilia?.(r.atual.familia);
+      if (r.toque.estado === 'inatividade' || r.toque.estado === 'limite') {
+        aoExpirar?.({ tenant_id: tenantId, usuario_id: r.atual.usuario_id, motivo: r.toque.estado });
+      }
+    }
     throw marcos;
   }
 
-  /** Revoga a família do refresh (idempotente: sem cookie ou já revogado não é erro). */
-  async sair(refresh: string | undefined): Promise<void> {
-    const tenantId = refresh ? tenantDoRefresh(refresh) : null;
-    if (!refresh || !tenantId) return;
+  /**
+   * Revoga a família do refresh (cookie) e/ou do JWT autenticado (`sid`) quando o cookie está ausente (2A-03).
+   * Idempotente: sem cookie e sem sessão válida não é erro. Devolve as famílias revogadas para limpeza imediata do cache.
+   */
+  async sair(
+    refresh: string | undefined,
+    sessao?: Pick<SessaoAcesso, 'tenant_id' | 'sessao_id' | 'suporte'> | null,
+  ): Promise<string[]> {
     const agora = this.relogio.agora();
-    await this.banco.comTenant(tenantId, async (tx) => {
-      const atual = await this.repo.sessaoPorHash(tx, hashRefresh(refresh));
-      if (atual) await this.repo.revogarFamilia(tx, atual.familia, agora);
-    });
+    const familias = new Set<string>();
+    const tenantId = refresh ? tenantDoRefresh(refresh) : null;
+    if (refresh && tenantId) {
+      await this.banco.comTenant(tenantId, async (tx) => {
+        const atual = await this.repo.sessaoPorHash(tx, hashRefresh(refresh));
+        if (atual) {
+          await this.repo.revogarFamilia(tx, atual.familia, agora);
+          familias.add(atual.familia);
+        }
+      });
+    }
+    if (sessao && !sessao.suporte && sessao.sessao_id && !familias.has(sessao.sessao_id)) {
+      const familiaJwt = sessao.sessao_id;
+      await this.banco.comTenant(sessao.tenant_id, async (tx) => {
+        await this.repo.revogarFamilia(tx, familiaJwt, agora);
+      });
+      familias.add(familiaJwt);
+    }
+    return [...familias];
   }
 
   /**

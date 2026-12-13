@@ -437,6 +437,7 @@ export async function criarApp(d: DependenciasApp): Promise<FastifyInstance> {
         esqueci,
         cookieRefreshBko: COOKIE_REFRESH,
         repoAuth: d.repoAuth,
+        invalidarSessoes: inatividade,
       })
     : undefined;
   plataformaRef.atual = plataforma;
@@ -446,7 +447,7 @@ export async function criarApp(d: DependenciasApp): Promise<FastifyInstance> {
       ? d.segredoHmacIdentidade
       : process.env.MACUXIERP_CHAVE_IDENTIDADE ??
         (d.plataforma?.chaveIntegracao ? d.plataforma.chaveIntegracao.toString('hex') : null);
-  registrarRotasIdentidadesHubErp(app, { banco: d.banco, segredoHmac: segredoHmacIdentidade });
+  registrarRotasIdentidadesHubErp(app, { banco: d.banco, segredoHmac: segredoHmacIdentidade, invalidarSessoes: inatividade });
   registrarRotasSuporteErp(app, { banco: d.banco, envio: esqueci.envio, ...(plataforma ? { plataforma } : {}) });
   const segredoBff = d.plataforma?.segredoBff ?? null;
   const limiteLogin = d.limiteLogin ?? new LimitePorChave();
@@ -511,13 +512,14 @@ export async function criarApp(d: DependenciasApp): Promise<FastifyInstance> {
 
   // RN-CORE-41: o giro não conta uso; a família ociosa ou no limite cai aqui com o 401 `SESSAO_EXPIRADA`.
   const aoExpirar = (req: FastifyRequest) => (dados: Parameters<typeof registrarExpiracao>[1]) => registrarExpiracao(req.log, dados);
-  app.post('/v1/auth/refresh', async (req, reply) => respostaLogin(reply, await servico.renovar(req.cookies[COOKIE_REFRESH], aoExpirar(req))));
+  const aoRevogarFamilia = (familia: string) => inatividade.esquecer(familia);
+  app.post('/v1/auth/refresh', async (req, reply) => respostaLogin(reply, await servico.renovar(req.cookies[COOKIE_REFRESH], aoExpirar(req), aoRevogarFamilia)));
 
   // Situação (sem contar uso) e "Continuar" (conta uso) da sessão do BKO, pelo cookie de refresh: funcionam com o JWT
   // vencido e não giram o refresh. 200 `SituacaoSessaoResposta`; expirada = 401 `SESSAO_EXPIRADA`.
   const responderSituacao = async (req: FastifyRequest, reply: FastifyReply, contarUso: boolean) => {
     reply.header('cache-control', 'no-store');
-    const s = await servico.situacao(req.cookies[COOKIE_REFRESH], contarUso, aoExpirar(req));
+    const s = await servico.situacao(req.cookies[COOKIE_REFRESH], contarUso, aoExpirar(req), aoRevogarFamilia);
     if (contarUso) inatividade.esquecer(s.familia);
     return reply.send(situacaoDaSessao(s, new Date(s.iniciada_em.getTime() + SESSAO_MAXIMA_BKO_MS)));
   };
@@ -525,7 +527,9 @@ export async function criarApp(d: DependenciasApp): Promise<FastifyInstance> {
   app.post(CAMINHOS_SESSAO.bko.continuar, (req, reply) => responderSituacao(req, reply, true));
 
   app.post('/v1/auth/sair', async (req, reply) => {
-    await servico.sair(req.cookies[COOKIE_REFRESH]);
+    const familias = await servico.sair(req.cookies[COOKIE_REFRESH], req.sessao);
+    for (const familia of familias) inatividade.esquecer(familia);
+    if (req.sessao && !req.sessao.suporte && req.sessao.sessao_id) inatividade.esquecer(req.sessao.sessao_id);
     return reply.clearCookie(COOKIE_REFRESH, { path: CAMINHO_COOKIE }).status(204).send();
   });
 
@@ -540,6 +544,7 @@ export async function criarApp(d: DependenciasApp): Promise<FastifyInstance> {
       const dados = { acao: 'core.usuario.senha_trocada', entidade: 'usuario', entidade_id: sessao.usuario_id, depois: { sessoes_revogadas: sessoesRevogadas } };
       await auditar(d.auditoria, tx, ctx, dados, d.relogio.agora());
     });
+    inatividade.esquecerUsuario(sessao.usuario_id);
     return reply.header('cache-control', 'no-store').status(204).send();
   });
 
@@ -597,7 +602,7 @@ export async function criarApp(d: DependenciasApp): Promise<FastifyInstance> {
       licencas: d.licencas,
       executar: async (tx, s) => {
         const [usuario, tenant, licencas] = await Promise.all([d.repoAuth.usuarioPorId(tx, s.usuario_id), d.repoAuth.tenantPorId(tx, s.tenant_id), d.licencas.ler(tx, s.tenant_id)]);
-        if (!usuario || !usuario.ativo || !tenant) throw erros.naoAutenticado();
+        if (!usuario || !usuario.ativo || !tenant || tenant.situacao !== 'ativo') throw erros.naoAutenticado();
         const ativos = new Set(modulosLicenciados(licencas, agora));
         const filiais = await d.repoAuth.filiaisPorIds(tx, usuario.filial_ids);
         const avisos = await (d.avisosA1 ?? semAvisosA1)(tx, agora);
@@ -655,7 +660,7 @@ export async function criarApp(d: DependenciasApp): Promise<FastifyInstance> {
     return reply.status(204).send();
   });
 
-  for (const plugin of d.modulos) montarModulo(app, plugin, d);
+  for (const plugin of d.modulos) montarModulo(app, plugin, d, inatividade);
   if (d.entrada) montarEntrada(app, d.entrada, { banco: d.banco, licencas: d.licencas, trabalhos: d.trabalhos, relogio: d.relogio, segredoBff, repoAuth: d.repoAuth });
   if (d.apiRest) {
     montarApiRest(app, d.apiRest, {
@@ -711,19 +716,19 @@ async function entrarComoSuperadmin(
   }
 }
 
-function montarModulo(app: FastifyInstance, plugin: PluginModulo, d: DependenciasApp): void {
+function montarModulo(app: FastifyInstance, plugin: PluginModulo, d: DependenciasApp, inatividade: ConferenciaInatividade): void {
   const modulo = plugin.manifesto.id;
   for (const rota of plugin.rotas) {
     if (rota.idempotencia && !d.idempotencia) throw new Error(`${modulo}: ${rota.metodo} ${rota.caminho} declara idempotencia sem o repositório na API`);
     app.route({
       method: rota.metodo,
       url: `/v1/${modulo}${rota.caminho}`,
-      handler: (req, reply) => executarRota(req, reply, rota, modulo, d),
+      handler: (req, reply) => executarRota(req, reply, rota, modulo, d, inatividade),
     });
   }
 }
 
-async function executarRota(req: FastifyRequest, reply: FastifyReply, rota: RotaModulo, modulo: string, d: DependenciasApp) {
+async function executarRota(req: FastifyRequest, reply: FastifyReply, rota: RotaModulo, modulo: string, d: DependenciasApp, inatividade: ConferenciaInatividade) {
   req.log = reply.log = req.log.child({ modulo });
   const cronometro = d.cronometro ?? (() => performance.now());
   const inicio = cronometro();
@@ -786,8 +791,16 @@ async function executarRota(req: FastifyRequest, reply: FastifyReply, rota: Rota
     .finally(() => auditarDepoisDaRota(d, req, foraDaTransacao, agora));
   // Depois do COMMIT: os e-mails da porta das contas (boas-vindas, temporária, aviso ao e-mail antigo); a resposta
   // repetida da Idempotency-Key não manda de novo.
-  if (resultado.repetida) d.contasBko?.descartar(req.id);
-  else d.contasBko?.despachar(req.id, req.log);
+  if (resultado.repetida) {
+    d.contasBko?.descartar(req.id);
+  } else {
+    d.contasBko?.despachar(req.id, req.log);
+    // 2A-03: mutação de usuário pelo módulo core (inativar, excluir, editar, redefinir senha) invalida o cache 30s na hora.
+    if (modulo === 'core' && rota.metodo !== 'GET' && rota.caminho.startsWith('/usuarios/:id')) {
+      const alvoId = (req.params as Record<string, string | undefined> | undefined)?.id;
+      if (alvoId) inatividade.esquecerUsuario(alvoId);
+    }
+  }
   return responder(reply, resultado.resposta, resultado.repetida);
 }
 

@@ -127,6 +127,8 @@ if [ -f "$PASTA/imagens.env" ] && [ -f "$PASTA/compose.yml" ]; then
   cp -p "$PASTA/imagens.env" "$SNAP_DIR/imagens.env"
   cp -p "$PASTA/compose.yml" "$SNAP_DIR/compose.yml"
   [ -f "$PASTA/compose.mail.yml" ] && cp -p "$PASTA/compose.mail.yml" "$SNAP_DIR/compose.mail.yml"
+  [ -f "$PASTA/imagens.mail.env" ] && cp -p "$PASTA/imagens.mail.env" "$SNAP_DIR/imagens.mail.env"
+  [ -f "$PASTA/compose.mail.standalone.yml" ] && cp -p "$PASTA/compose.mail.standalone.yml" "$SNAP_DIR/compose.mail.standalone.yml"
   TEM_SNAPSHOT=1
 fi
 
@@ -136,6 +138,8 @@ fazer_rollback() {
     cp -p "$SNAP_DIR/imagens.env" "$PASTA/imagens.env"
     cp -p "$SNAP_DIR/compose.yml" "$PASTA/compose.yml"
     [ -f "$SNAP_DIR/compose.mail.yml" ] && cp -p "$SNAP_DIR/compose.mail.yml" "$PASTA/compose.mail.yml"
+    [ -f "$SNAP_DIR/imagens.mail.env" ] && cp -p "$SNAP_DIR/imagens.mail.env" "$PASTA/imagens.mail.env"
+    [ -f "$SNAP_DIR/compose.mail.standalone.yml" ] && cp -p "$SNAP_DIR/compose.mail.standalone.yml" "$PASTA/compose.mail.standalone.yml"
     (
       cd "$PASTA"
       ENV_ARGS=(--env-file .env --env-file gerados.env --env-file imagens.env)
@@ -143,6 +147,16 @@ fazer_rollback() {
       COMPOSE_ARGS=(-f compose.yml)
       [ -f compose.standalone.yml ] && COMPOSE_ARGS+=(-f compose.standalone.yml)
       docker compose "${COMPOSE_ARGS[@]}" "${ENV_ARGS[@]}" up -d --remove-orphans || true
+      if [ "$MAIL_INCLUIDO" = "true" ] && [ -f compose.mail.yml ] && [ -f banco.env ]; then
+        MAIL_ENV_ARGS=(--env-file .env --env-file gerados.env --env-file imagens.env)
+        [ -f imagens.mail.env ] && MAIL_ENV_ARGS+=(--env-file imagens.mail.env)
+        MAIL_ENV_ARGS+=(--env-file banco.env)
+        MAIL_COMPOSE=(-f compose.mail.yml)
+        [ -f compose.mail.standalone.yml ] && MAIL_COMPOSE+=(-f compose.mail.standalone.yml)
+        docker rm -f macuxierp-mail macuxierp-macuxierp-mail-1 macuxierp-mail-macuxierp-mail-1 2>/dev/null || true
+        MACUXIERP_REDE_TUNEL="${MACUXIERP_REDE_TUNEL:-macuxierp_tunel}" \
+          docker compose --project-name macuxierp-mail "${MAIL_COMPOSE[@]}" "${MAIL_ENV_ARGS[@]}" up -d --no-deps --force-recreate macuxierp-mail || true
+      fi
     )
     log "rollback automático aplicado: versão anterior restaurada."
   else
@@ -190,10 +204,11 @@ if [ -f "$CONFIG_DIR/erp/setup-concluido.json" ]; then
     local hp="" porta=""
     if [ -f "$PASTA/compose.mail.yml" ] && command -v docker >/dev/null 2>&1; then
       local env_args=(--env-file .env --env-file gerados.env --env-file imagens.env)
+      [ -f "$PASTA/imagens.mail.env" ] && env_args+=(--env-file imagens.mail.env)
       [ -f "$PASTA/banco.env" ] && env_args+=(--env-file banco.env)
       local cmp_args=(-f compose.mail.yml)
       [ -f "$PASTA/compose.mail.standalone.yml" ] && cmp_args+=(-f compose.mail.standalone.yml)
-      hp="$(cd "$PASTA" && docker compose "${cmp_args[@]}" "${env_args[@]}" port macuxierp-mail 8200 2>/dev/null | head -n1 | tr -d '\r' || true)"
+      hp="$(cd "$PASTA" && docker compose --project-name macuxierp-mail "${cmp_args[@]}" "${env_args[@]}" port macuxierp-mail 8200 2>/dev/null | head -n1 | tr -d '\r' || true)"
       if [ -n "$hp" ]; then
         echo "${hp/0.0.0.0:/127.0.0.1:}"
         return 0

@@ -1140,6 +1140,7 @@
               "pedido.pedido.recusado@v1",
               "pedido.pedido.cancelado@v1",
               "pedido.pedido.faturado@v1",
+              "pedido.pedido.retorno_operacional@v1",
               "faturamento.titulo.gerado@v1",
               "faturamento.titulo.baixado@v1",
               "faturamento.nota.autorizada@v1",
@@ -1574,6 +1575,7 @@
           "pedido.pedido.recusado@v1",
           "pedido.pedido.cancelado@v1",
           "pedido.pedido.faturado@v1",
+          "pedido.pedido.retorno_operacional@v1",
           "faturamento.titulo.gerado@v1",
           "faturamento.titulo.baixado@v1",
           "faturamento.nota.autorizada@v1",
@@ -11490,6 +11492,54 @@
           }
         },
         "summary": "Webhook pedido.pedido.recusado@v1",
+        "tags": [
+          "webhooks"
+        ],
+        "x-macuxi-escopos": [
+          "pedidos:webhook"
+        ]
+      }
+    },
+    "pedido.pedido.retorno_operacional@v1": {
+      "post": {
+        "description": "Notificação assinada por HMAC-SHA256 sobre \"${timestamp}.${raw_body_utf8}\" com janela anti-replay de ±300s, rotação dupla de 24h e até 10 tentativas (backoff: 10, 30, 120, 300, 900, 1800, 3600, 7200, 21600, 43200s; RN-INF-23).",
+        "operationId": "webhook_pedido_pedido_retorno_operacional_v1",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/WebhookId"
+          },
+          {
+            "$ref": "#/components/parameters/WebhookEvent"
+          },
+          {
+            "$ref": "#/components/parameters/WebhookTimestamp"
+          },
+          {
+            "$ref": "#/components/parameters/WebhookSignature"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnvelopeWebhookRest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Evento recebido e confirmado pelo receptor."
+          },
+          "202": {
+            "description": "Evento aceito para processamento assíncrono pelo receptor."
+          },
+          "204": {
+            "description": "Evento recebido sem corpo de resposta."
+          }
+        },
+        "summary": "Webhook pedido.pedido.retorno_operacional@v1",
         "tags": [
           "webhooks"
         ],

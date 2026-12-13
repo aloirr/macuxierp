@@ -82,6 +82,7 @@ import {
 import { bancoComTransacaoCorrente } from '@macuxierp/platform-sdk/transacao-corrente';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { emitirTokenAcesso } from '../auth/jwt';
+import type { InvalidacaoSessoesBko } from '../auth/inatividade';
 import type { RepositorioAuth } from '../auth/portas';
 import type { ConfigAuth } from '../auth/servico';
 import { opcoesCookieSessao } from '../auth/apoio-login';
@@ -164,6 +165,7 @@ interface Contexto {
   cronometro: () => number;
   cookieSeguro: boolean;
   chaveIa: Buffer | null;
+  invalidarSessoes: InvalidacaoSessoesBko | undefined;
 }
 
 type Lido = { corpo: unknown; todosArquivos: Record<string, ArquivoRecebido[]> };
@@ -219,6 +221,7 @@ export function montarPlataforma(
     esqueci: EsqueciMontado;
     cookieRefreshBko?: string;
     repoAuth?: Pick<RepositorioAuth, 'filiaisDoTenant'>;
+    invalidarSessoes?: InvalidacaoSessoesBko;
   },
 ): ServicoPlataforma {
   // O serviço (sair, troca de senha) loga pelo log da app; as rotas dos plugins, pelo do pedido (request_id, superadmin_id).
@@ -230,7 +233,18 @@ export function montarPlataforma(
     limites: d.limitesEnvioTemporaria ?? novosLimitesEnvioTemporaria(),
     relogio: o.relogio,
   };
-  const c: Contexto = { servico, contas, confirmacao: d.confirmacaoSenha ?? new ConfirmacaoSenha(), banco: d.banco, bancoTenant: d.bancoTenant, relogio: o.relogio, cronometro: o.cronometro ?? (() => performance.now()), cookieSeguro: o.cookieSeguro, chaveIa: d.chaveIa ?? null };
+  const c: Contexto = {
+    servico,
+    contas,
+    confirmacao: d.confirmacaoSenha ?? new ConfirmacaoSenha(),
+    banco: d.banco,
+    bancoTenant: d.bancoTenant,
+    relogio: o.relogio,
+    cronometro: o.cronometro ?? (() => performance.now()),
+    cookieSeguro: o.cookieSeguro,
+    chaveIa: d.chaveIa ?? null,
+    invalidarSessoes: o.invalidarSessoes,
+  };
   const limite = d.limiteLogin ?? new LimitePorChave();
   const caminhoCookie = PREFIXO_PLATAFORMA;
 
@@ -636,10 +650,51 @@ async function executarRotaPlataforma(req: FastifyRequest, reply: FastifyReply, 
     if (senhaRecusada) await recusar('senha');
     throw erro;
   });
-  // Depois do COMMIT: os e-mails da porta das contas (senha temporária, boas-vindas, aviso ao e-mail antigo).
-  if (!resultado.repetida) contas?.despachar(req.log);
+  // Depois do COMMIT: os e-mails da porta das contas (senha temporária, boas-vindas, aviso ao e-mail antigo)
+  // e invalidação imediata do cache de inatividade das sessões BKO afetadas (2A-03).
+  if (!resultado.repetida) {
+    contas?.despachar(req.log);
+    invalidarCacheAposRotaPlataforma(c.invalidarSessoes, rota, req.params);
+  }
   const resposta = rota.confirmarSenha || senha !== null ? { ...resultado.resposta, cabecalhos: { ...resultado.resposta.cabecalhos, ...CABECALHOS_CONFIRMAR_SENHA } } : resultado.resposta;
   return responder(reply, resposta, resultado.repetida);
+}
+
+const ACOES_INVALIDAM_TENANT = new Set<string>([
+  'plataforma.empresa.situacao',
+  'plataforma.admin.redefinir_senha',
+  'plataforma.empresa.zerar',
+]);
+
+const ACOES_INVALIDAM_USUARIO = new Set<string>([
+  'plataforma.usuario.inativar',
+  'plataforma.usuario.excluir',
+  'plataforma.usuario.redefinir_senha',
+  'plataforma.usuario.editar',
+]);
+
+const ACOES_INVALIDAM_TODOS = new Set<string>([
+  'plataforma.contas.inativar',
+  'plataforma.contas.editar',
+]);
+
+function invalidarCacheAposRotaPlataforma(invalidar: InvalidacaoSessoesBko | undefined, rota: RotaPlataforma, paramsBrutos: unknown): void {
+  if (!invalidar || rota.metodo === 'GET') return;
+  const params = (paramsBrutos ?? {}) as Record<string, string | undefined>;
+  if (ACOES_INVALIDAM_TENANT.has(rota.acao)) {
+    if (params.id) invalidar.esquecerTenant(params.id);
+    else invalidar.esquecerTodos();
+    return;
+  }
+  if (ACOES_INVALIDAM_USUARIO.has(rota.acao)) {
+    if (params.usuario) invalidar.esquecerUsuario(params.usuario);
+    else if (params.id) invalidar.esquecerTenant(params.id);
+    else invalidar.esquecerTodos();
+    return;
+  }
+  if (ACOES_INVALIDAM_TODOS.has(rota.acao)) {
+    invalidar.esquecerTodos();
+  }
 }
 
 /**
