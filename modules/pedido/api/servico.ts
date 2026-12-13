@@ -972,7 +972,7 @@ export function criarServico(deps: Dependencias) {
     const p = await repo.obterPorIdentificadorRest(identificador, { incluirInativos: true, paraAtualizar: true });
     if (!p) throw erros.naoEncontrado('Pedido');
 
-    const decisao = decidirRetornoOperacionalPedido({ deletado: (p.deleted_at ?? null) !== null });
+    const decisao = decidirRetornoOperacionalPedido({ deletado: (p.deleted_at ?? null) !== null, statusAtual: p.status });
     if (!decisao.ok) throw erroTransicao(decisao.possiveis, decisao.mensagem);
 
     const posicaoAnterior = p.posicao_operacional ?? null;

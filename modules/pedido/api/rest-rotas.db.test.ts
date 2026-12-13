@@ -576,5 +576,38 @@ describe.skipIf(!PG_DISPONIVEL)('API REST Central /v1/pedidos em PostgreSQL real
     });
     expect(rAcresc.corpo.itens.map((i: { total_centavos: number }) => i.total_centavos)).toEqual([29_682, 10_199]);
   });
+
+  it('2B-07 (RN-PED-02): cancelamento grava posicao_operacional = cancelado no PostgreSQL bruto e recusa retorno posterior com 422 RN-PED-02', async () => {
+    const T = await criarTenant(efemero.admin, 'rest-pedido-2b07', ['core', 'cadastros', 'pedido']);
+    const criado = await chamarRest(T, 'POST', '/pedidos', {
+      cabecalhos: { 'idempotency-key': '2b07-pg-001' },
+      corpo: pedidoManual({ external_id: 'PG-2B07-CANC' }),
+    });
+    expect(criado.status).toBe(201);
+
+    const sep = await chamarRest(T, 'POST', '/pedidos/ext:PG-2B07-CANC/retorno', {
+      corpo: { posicao_operacional: 'em_separacao' },
+    });
+    expect(sep.status).toBe(200);
+    expect(sep.corpo.posicao_operacional).toBe('em_separacao');
+
+    const canc = await chamarRest(T, 'POST', '/pedidos/ext:PG-2B07-CANC/cancelar', {
+      cabecalhos: { 'idempotency-key': '2b07-pg-canc' },
+      corpo: { motivo: 'Cliente desistiu' },
+    });
+    expect(canc.status).toBe(200);
+
+    const [aposCanc] = await admin('SELECT status, posicao_operacional FROM pedido.pedido WHERE id = $1', [criado.corpo.id]);
+    expect(aposCanc).toEqual({ status: 'cancelado', posicao_operacional: 'cancelado' });
+
+    const retornoAtrasado = await chamarRest(T, 'POST', '/pedidos/ext:PG-2B07-CANC/retorno', {
+      corpo: { posicao_operacional: 'em_separacao' },
+    });
+    expect(retornoAtrasado.status).toBe(422);
+    expect(retornoAtrasado.corpo.codigo).toBe('RN-PED-02');
+
+    const [aposRetorno] = await admin('SELECT status, posicao_operacional FROM pedido.pedido WHERE id = $1', [criado.corpo.id]);
+    expect(aposRetorno).toEqual({ status: 'cancelado', posicao_operacional: 'cancelado' });
+  });
 });
 
