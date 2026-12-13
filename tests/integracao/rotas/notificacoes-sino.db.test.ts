@@ -136,11 +136,9 @@ describe.skipIf(!PG_DISPONIVEL)('T-0153: sino do BKO na API real (RN-CORE-49 e R
     }
   });
 
-  // DEFEITO conhecido (T-0153, recado ao modulo-core): a 0101 devolve, na repetição, o total de linhas já gravadas
-  // (comentário de `plataforma.notificacao_publicar`), mas a rota trata só `0` como repetida
-  // (modules/core/api/notificacoes-plataforma.ts, `status: empresas > 0 ? 201 : 200`): a repetição sai 201
-  // `{ empresas: 2, repetida: false }`. Quando a rota for corrigida, este caso fica vermelho: troque `it.fails` por `it`.
-  it.fails('RN-CORE-49 (defeito conhecido): repetir o mesmo publicacao_id responde 200 com repetida = true e empresas = 0', async () => {
+  // RN-CORE-49 (3A-05, corrigido no PR #1777): a rota confere a repetição antes de chamar a 0101 (mesma trava consultiva)
+  // e devolve 200 `{ empresas: 0, repetida: true }`.
+  it('RN-CORE-49: repetir o mesmo publicacao_id responde 200 com repetida = true e empresas = 0', async () => {
     const corpo = comunicado(null, 'Publicação repetida do contrato');
     expect((await publicar(tSa, corpo)).statusCode).toBe(201);
     const r2 = await publicar(tSa, corpo);

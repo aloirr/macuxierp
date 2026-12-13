@@ -3,11 +3,11 @@
 Simulador do banco do cliente → Macuxi ERP → Macuxi FDV (BKO e app Campo).
 Roteiro de Alexandre para notebook e celular, escrito em 30/11/2026 (Manaus). Preparação fiscal revisada em 12/12/2026 após ensaio local com dados fictícios.
 
-| Peça | Versão conferida em 12/12/2026 | Onde |
+| Peça | Versão conferida em 13/12/2026 | Onde |
 |---|---|---|
-| Simulador do banco do cliente | v1.0.23 | [MacuxiSimulador.zip](https://github.com/aloirr/macuxifdv-simulador/releases/tag/v1.0.23), com `MacuxiSimulador.exe` e `Iniciar Simulador.bat` para notebook que bloqueia o executável |
-| Macuxi ERP | v0.3.84 | https://erp.macuxifdv.com.br (BKO) e `/config` (portal) |
-| Macuxi FDV | v1.0.84 | BKO `fdv.macuxifdv.com.br/bko`, portal `fdv.macuxifdv.com.br/config` e APKs oficiais Campo e Gestão v1.0.84 |
+| Simulador do banco do cliente | v1.0.24 | [MacuxiSimulador.zip](https://github.com/aloirr/macuxifdv-simulador/releases/latest/download/MacuxiSimulador.zip), com `MacuxiSimulador.exe` e `Iniciar Simulador.bat` para notebook que bloqueia o executável |
+| Macuxi ERP | v0.3.87 | https://erp.macuxifdv.com.br (BKO) e `/config` (portal) |
+| Macuxi FDV | v1.0.87 | BKO `fdv.macuxifdv.com.br/bko`, portal `fdv.macuxifdv.com.br/config` e APKs oficiais Campo e Gestão v1.0.87 |
 
 **Regras do teste**
 - O teste é na **empresa da Thathyany** (R-20261121-230608, confirmada em 30/11). Use somente os registros fictícios destinados ao ensaio. Confira o destino e os códigos antes de enviar, para preservar os dados reais do piloto. Atenção ao código repetido entre irmãos na árvore do catálogo (já parou a fila da AM2808).
@@ -63,14 +63,14 @@ Roteiro de Alexandre para notebook e celular, escrito em 30/11/2026 (Manaus). Pr
 Faça a checagem depois de as filiais chegarem ao ERP (passo 3) e repita a conferência do ambiente antes de emitir (passo 12).
 
 1. **Empresa → Ambiente fiscal** → localize a filial emissora de teste no quadro e confirme **Homologação**. Confirme com o gerente que o destino da emissão é o **simulador da SEFAZ**. Se aparecer **Produção**, pare.
-2. **Cadastros → Filiais** → abra a filial emissora do pedido e confira **Inscrição estadual**, UF, município, CRT e o regime de PIS/COFINS quando o CRT exigir. O `filial.csv` do ZIP **v1.0.23 não inclui IE**. Preencha essa inscrição somente com o valor válido da massa fictícia aprovada para a filial de ensaio. Em **Parâmetros → Faturamento e NF-e**, confira **Emite NF-e**, a série e a numeração inicial configuradas para a filial.
+2. **Cadastros → Filiais** → abra a filial emissora do pedido e confira **Inscrição estadual**, UF, município, CRT e o regime de PIS/COFINS quando o CRT exigir. O `filial.csv` do ZIP **v1.0.24 não inclui IE**. Preencha essa inscrição somente com o valor válido da massa fictícia aprovada para a filial de ensaio. Em **Parâmetros → Faturamento e NF-e**, confira **Emite NF-e**, a série e a numeração inicial configuradas para a filial.
 3. **Empresa → Certificado A1** → selecione a mesma filial, envie o **A1 de teste válido**, em `.pfx` ou `.p12`, e confira que está ativo. O certificado deve corresponder ao CNPJ fictício da filial. Use **Enviar certificado** na tela do ERP, sem compartilhar arquivo ou senha.
 4. **Regras fiscais → Qual regra vale** → consulte com NCM, CFOP, UF de origem e destino, tipo de cliente e CRT do pedido. Confira uma regra **vigente e compatível** para ICMS, PIS e COFINS e para os demais tributos aplicáveis. Se aparecer **Sem regra**, peça ao responsável fiscal a configuração fictícia do ensaio antes de repetir. Não aplique ao piloto as alíquotas de uma massa de teste.
 5. **Notas fiscais → Bandeira da NF-e simulada** → na mesma filial, confirme **Ligada** para **Faturamento real com NF-e simulada**. Essa opção faz a nota simulada contar como faturamento para o FDV (RN-FAT-04) e mantém o ambiente fiscal em homologação. Use a bandeira apenas no cenário de ensaio autorizado.
 
 ### P6. APK oficial no celular
 1. No celular, abra o [download do Campo](https://api.macuxifdv.com.br/v1/apps/baixar/campo). Baixe também o [Gestão](https://api.macuxifdv.com.br/v1/apps/baixar/gestao) se a aprovação do pedido for feita pelo app.
-2. Se a equipe de publicação disponibilizar o SHA-256 para a versão e o app baixados, compare com o do arquivo antes de instalar. Após instalar, confira a versão no app. A versão publicada conferida para os dois apps é **v1.0.84**.
+2. Se a equipe de publicação disponibilizar o SHA-256 para a versão e o app baixados, compare com o do arquivo antes de instalar. Após instalar, confira a versão no app. A versão publicada conferida para os dois apps é **v1.0.87**.
 
 ---
 
