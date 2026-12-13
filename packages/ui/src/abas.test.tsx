@@ -180,10 +180,13 @@ describe('Abas: pacote e CSS', () => {
   it('exportado pelo index', () => {
     expect(pacote.Abas).toBe(Abas);
   });
-  it('botoes.css (o mesmo arquivo do shell) traz foco visível e alvo de 44 px no celular, igual ao gerado', () => {
+  it('botoes.css (o mesmo arquivo do shell) traz foco visível, abas compactas no celular (min-height 44 px) e .situacao-ativa-texto, igual ao gerado', () => {
     const css = gerarCssBotoes();
     expect(css).toMatch(/\.mx-aba:focus-visible \{\n {2}outline: 2px solid var\(--mx-cor-azul-noite\);/);
     expect(css).toMatch(/@media \(max-width: 640px\) \{[\s\S]*?\.mx-aba \{\n\s+min-height: 44px;/);
+    expect(css).toContain('.mx-abas {\n  display: flex;\n  flex-wrap: nowrap;');
+    expect(css).toMatch(/@media \(max-width: 640px\) \{[\s\S]*?\.mx-abas \{\n\s+gap: 8px;/);
+    expect(css).toContain('.situacao-ativa-texto {\n  color: var(--mx-cor-grafite);');
     expect(readFileSync(new URL('./botoes.css', import.meta.url), 'utf8')).toBe(css);
   });
 });
