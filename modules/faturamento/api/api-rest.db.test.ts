@@ -633,15 +633,28 @@ describe.skipIf(!PG_DISPONIVEL)('API REST v1 — /v1/titulos e /v1/notas-fiscais
     });
   });
 
-  it('RN-PED-01 / RN-INF-20: notas preservam chaves externas do cliente, do pedido e do produto no delta e no detalhe', async () => {
+  it('RN-PED-01 / RN-INF-20 / 2B-06: notas preservam chaves externas do cliente, do vendedor, do pedido e do produto no delta e no detalhe', async () => {
     const tenant = await criarTenant(efemero.admin, 'fat-rest-referencias', ['faturamento']);
+    const vendedorUsuarioId = uuid(9152);
+    const vendedorId = uuid(9153);
     const pedidoFdv = pedidoCartao();
+    pedidoFdv.vendedor_id = vendedorId;
     const pedidoBko = pedidoCartao();
     const uuidFdv = uuid(9151);
+    await admin(
+      `INSERT INTO plataforma.usuario (id, tenant_id, email, nome, senha_hash, perfil)
+       VALUES ($1, $2, 'vendedor.rest@exemplo.teste', 'Vendedor REST', '$argon2id$v=19$m=65536,t=3,p=4$c2FsdGZpY3RpY2lv$aGFzaGZpY3RpY2lv', 'vendedor')`,
+      [vendedorUsuarioId, tenant],
+    );
     await admin(
       `INSERT INTO cadastros.filial (id, tenant_id, cnpj, razao_social, crt, logradouro, numero, bairro, municipio_ibge, uf, cep)
        VALUES ($1, $2, '45723174000110', 'Filial de teste', '1', 'Rua A', '1', 'Centro', '1302603', 'AM', '69000000')`,
       [IDS.filial, tenant],
+    );
+    await admin(
+      `INSERT INTO cadastros.vendedor (id, tenant_id, codigo, nome, filial_id, usuario_id, external_id)
+       VALUES ($1, $2, 'V1', 'Vendedor REST', $3, $4, 'VEND-EXT')`,
+      [vendedorId, tenant, IDS.filial, vendedorUsuarioId],
     );
     await admin(
       `INSERT INTO cadastros.cliente (id, tenant_id, tipo_pessoa, documento, ind_ie_dest, razao_social, filial_id, external_id)
@@ -674,6 +687,8 @@ describe.skipIf(!PG_DISPONIVEL)('API REST v1 — /v1/titulos e /v1/notas-fiscais
       pedido_uuid: uuidFdv,
       cliente_id: IDS.cliente,
       cliente_external_id: 'CLI-EXT',
+      vendedor_id: vendedorId,
+      vendedor_external_id: 'VEND-EXT',
       chave: notaFdv.chave_acesso,
       valor_total_cents: notaFdv.total_centavos,
       itens: [
@@ -683,7 +698,12 @@ describe.skipIf(!PG_DISPONIVEL)('API REST v1 — /v1/titulos e /v1/notas-fiscais
     };
     expect(lista.itens).toHaveLength(2);
     expect(lista.itens.find((n) => n.id === notaFdv.id)).toMatchObject(dadosFdv);
-    expect(lista.itens.find((n) => n.id === notaBko.id)).toMatchObject({ pedido_external_id: 'PV-EXT', pedido_uuid: null });
+    expect(lista.itens.find((n) => n.id === notaBko.id)).toMatchObject({
+      pedido_external_id: 'PV-EXT',
+      pedido_uuid: null,
+      vendedor_id: null,
+      vendedor_external_id: null,
+    });
     const detalhe = await chamar(tenant, 'GET', '/notas-fiscais/:id', { params: { id: notaFdv.id } });
     expect(detalhe.resposta.corpo).toMatchObject(dadosFdv);
     await expect(chamar(tenantB, 'GET', '/notas-fiscais/:id', { params: { id: notaFdv.id } })).rejects.toMatchObject({ status: 404 });
