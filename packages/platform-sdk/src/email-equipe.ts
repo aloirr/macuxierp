@@ -9,7 +9,7 @@
  * Nenhum dos três vai a log, recado ou auditoria.
  */
 import { MODELO_HTML_BOAS_VINDAS, MODELO_HTML_EMAIL_ALTERADO, MODELO_HTML_SENHA_TEMPORARIA_EQUIPE } from './email-equipe-html';
-import { escaparHtmlEmail, RODAPE_EMAIL_MACUXI_ERP, urlEntrarPreenchida, type EmailSenhaTemporaria } from './esqueci-senha';
+import { escaparHtmlEmail, formatarEmailHtml, RODAPE_EMAIL_MACUXI_ERP, urlEntrarPreenchida, type EmailSenhaTemporaria } from './esqueci-senha';
 /** O `FUSO_PADRAO` de `rotas.ts` (que importa Node): o modelo diz "(Manaus)" de propósito. */
 const FUSO_MANAUS = 'America/Manaus';
 
@@ -63,7 +63,9 @@ function emailComSenha(modelo: ModeloEmailComSenha, e: { senha: string; email: s
     RODAPE_EMAIL_MACUXI_ERP,
   ].join('\n');
   // Troca simples de texto, só depois do escape; nenhum outro campo entra no modelo (README do design).
-  const html = t.html.replace(/\{\{(assunto|email|senha_temporaria|url_entrar)\}\}/g, (_m, k: string) => escaparHtmlEmail(campos[k]!));
+  const html = t.html.replace(/\{\{(assunto|email|senha_temporaria|url_entrar)\}\}/g, (_m, k: string) =>
+    k === 'email' ? formatarEmailHtml(campos[k]!) : escaparHtmlEmail(campos[k]!),
+  );
   return { assunto: t.assunto, texto, html };
 }
 

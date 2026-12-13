@@ -7,7 +7,7 @@
 import { z } from 'zod';
 import { PADRAO_UUID } from './banco';
 import { MODELO_HTML_SENHA_TEMPORARIA } from './email-senha-temporaria-html';
-import { escaparHtmlEmail, type EmailSenhaTemporaria } from './esqueci-senha';
+import { escaparHtmlEmail, formatarEmailHtml, type EmailSenhaTemporaria } from './esqueci-senha';
 
 const Uuid = z.string().regex(PADRAO_UUID, 'UUID inválido');
 
@@ -499,9 +499,6 @@ export function urlEntrarMailPreenchida(email: string): string {
   return `${URL_MACUXI_MAIL}/#${new URLSearchParams({ email }).toString()}`;
 }
 
-const LINHAS_CODIGO_EMPRESA_MAIL_HTML =
-  /\n {4}<tr><td class="mx-rotulo"[^\n]*>Código da empresa<\/td><\/tr>\n {4}<tr><td class="mx-valor"[^\n]*>\{\{codigo_empresa\}\}<\/td><\/tr>/;
-
 /**
  * E-mail da senha temporária do Macuxi Mail (paridade 1:1 com `emailSenhaTemporaria` de `esqueci-senha.ts`):
  * enviado para o `email_secundario` da conta, sem link mágico nem token, informando o e-mail corporativo,
@@ -543,11 +540,13 @@ export function emailSenhaTemporariaMail(e: {
   ].join('\n');
 
   const valores: Record<string, string> = { assunto, ...campos };
-  const html = MODELO_HTML_SENHA_TEMPORARIA.replace(LINHAS_CODIGO_EMPRESA_MAIL_HTML, '')
+  const html = MODELO_HTML_SENHA_TEMPORARIA
     .replaceAll('entrar no Macuxi ERP', 'entrar no Macuxi Mail')
     .replaceAll('Abrir o Macuxi ERP', 'Abrir o Macuxi Mail')
     .replaceAll('Equipe Macuxi ERP · Boa Vista, RR · erp.macuxifdv.com.br', RODAPE_EMAIL_MACUXI_MAIL)
-    .replace(/\{\{(assunto|email|senha_temporaria|url_entrar)\}\}/g, (_m, k: string) => escaparHtmlEmail(valores[k]!))
+    .replace(/\{\{(assunto|email|senha_temporaria|url_entrar)\}\}/g, (_m, k: string) =>
+      k === 'email' ? formatarEmailHtml(valores[k]!) : escaparHtmlEmail(valores[k]!),
+    )
     .replace('Vale por 72 horas e serve para entrar uma vez só. Ela também desbloqueia a conta.', escaparHtmlEmail(aviso))
     .replace('Vale por 72 horas.', `Vale por ${e.validade_horas} horas.`);
 

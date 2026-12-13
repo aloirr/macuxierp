@@ -144,13 +144,8 @@ export interface EmailSenhaTemporaria {
 /** Escape de texto e atributo HTML (`& < > " '`), antes da troca do placeholder (regra do README do design). */
 export const escaparHtmlEmail = (v: string): string => v.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
-/**
- * As duas linhas do cartão de dados com o código da empresa no `MODELO_HTML_SENHA_TEMPORARIA` (rótulo e valor), que
- * saem sempre do HTML (ADR 0021 §6, RD-2403). A cópia do design (`docs/design/emails/redefinir-senha/email.html`) muda
- * com o designer-ux; então este recorte deixa de achar nada e sai (o teste do SDK avisa).
- */
-const LINHAS_CODIGO_EMPRESA_HTML =
-  /\n {4}<tr><td class="mx-rotulo"[^\n]*>Código da empresa<\/td><\/tr>\n {4}<tr><td class="mx-valor"[^\n]*>\{\{codigo_empresa\}\}<\/td><\/tr>/;
+/** Formata e-mail escapado para quebra limpa após `@` em telas estreitas (V1 / ACH-3B-09). */
+export const formatarEmailHtml = (email: string): string => escaparHtmlEmail(email).replace('@', '@<wbr>');
 
 /**
  * E-mail da senha temporária (RN-CORE-13; T-0111): fonte única, com os textos exatos do design
@@ -183,8 +178,10 @@ export function emailSenhaTemporaria(e: { senha: string; validade_horas: number;
   ].join('\n');
   // Troca simples de texto, só depois do escape; nenhum outro campo entra no modelo (README do design).
   const valores: Record<string, string> = { assunto, ...campos };
-  const html = MODELO_HTML_SENHA_TEMPORARIA.replace(LINHAS_CODIGO_EMPRESA_HTML, '')
-    .replace(/\{\{(assunto|email|senha_temporaria|url_entrar)\}\}/g, (_m, k: string) => escaparHtmlEmail(valores[k]!))
+  const html = MODELO_HTML_SENHA_TEMPORARIA
+    .replace(/\{\{(assunto|email|senha_temporaria|url_entrar)\}\}/g, (_m, k: string) =>
+      k === 'email' ? formatarEmailHtml(valores[k]!) : escaparHtmlEmail(valores[k]!),
+    )
     .replace('Vale por 72 horas e serve para entrar uma vez só. Ela também desbloqueia a conta.', escaparHtmlEmail(aviso))
     .replace('Vale por 72 horas.', `Vale por ${e.validade_horas} horas.`);
   return { assunto, texto, html };
