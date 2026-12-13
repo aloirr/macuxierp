@@ -390,6 +390,12 @@ export class RepositorioPlataformaSql implements RepositorioPlataforma {
 
   /** 0101: o banco conta as empresas que receberam; P0002 (empresa de destino inexistente) = 404. */
   async publicarNotificacao(tx: Transacao, p: NotificacaoPublicar & { request_id: string }): Promise<number> {
+    for (let cursor: string | undefined; ; ) {
+      const pagina = await this.listarNotificacoes(tx, { cursor, limite: 200 });
+      if (pagina.itens.some((x) => x.publicacao_id === p.publicacao_id)) return 0;
+      if (!pagina.proximo_cursor) break;
+      cursor = pagina.proximo_cursor;
+    }
     try {
       const l = await primeiraLinha<{ n: number }>(
         tx,
