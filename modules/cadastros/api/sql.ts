@@ -823,7 +823,7 @@ export function repositoriosSql(tx: Transacao): Repositorios {
       );
       await executar(
         tx,
-        'UPDATE cadastros.estoque_saldo SET quantidade = $3, deleted_at = NULL, external_id = COALESCE($4, external_id) WHERE filial_id = $1 AND produto_id = $2',
+        'UPDATE cadastros.estoque_saldo SET quantidade = $3, deleted_at = NULL, external_id = COALESCE(external_id, $4) WHERE filial_id = $1 AND produto_id = $2',
         [m.filial_id, m.produto_id, saldoNovo, m.external_id_saldo ?? null],
       );
       return { id: r[0]?.id as string };
@@ -831,7 +831,7 @@ export function repositoriosSql(tx: Transacao): Repositorios {
     async ligarSaldo(filialId: string, produtoId: string, externalId: string | null) {
       await executar(
         tx,
-        'UPDATE cadastros.estoque_saldo SET deleted_at = NULL, external_id = COALESCE($3, external_id) WHERE filial_id = $1 AND produto_id = $2',
+        'UPDATE cadastros.estoque_saldo SET deleted_at = NULL, external_id = COALESCE(external_id, $3) WHERE filial_id = $1 AND produto_id = $2',
         [filialId, produtoId, externalId],
       );
     },

@@ -319,14 +319,15 @@ export function repositoriosEmMemoria() {
       const k = `${m.filial_id}|${m.produto_id}`;
       saldos.set(k, saldoNovo);
       saldosInativos.delete(k);
-      if (m.external_id_saldo !== undefined && m.external_id_saldo !== null) saldosExternalId.set(k, m.external_id_saldo);
+      if (!saldosExternalId.has(k) && m.external_id_saldo != null) saldosExternalId.set(k, m.external_id_saldo);
       movimentos.push(m);
       return { id: randomUUID() };
     },
     async ligarSaldo(f: string, p: string, ext: string | null) {
       const k = `${f}|${p}`;
+      if (!saldos.has(k)) saldos.set(k, 0);
       saldosInativos.delete(k);
-      if (ext !== null) saldosExternalId.set(k, ext);
+      if (!saldosExternalId.has(k) && ext !== null) saldosExternalId.set(k, ext);
     },
     async movimentoPorExternalId(ext: string) {
       const m = movimentos.find((x) => x.external_id === ext);

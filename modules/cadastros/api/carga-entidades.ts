@@ -347,11 +347,11 @@ async function condicao(l: LinhaCondicaoPagamento, st: Estado): Promise<Saida> {
       },
     };
   }
-  const p = prepararCriacao('condicao_pagamento', { ...l, dados: { ...l.dados, ...(f?.nome ? { forma_nome: f.nome } : {}), ...(f?.tpag ? { forma_tpag: f.tpag } : {}) } });
-  if (!p.ok) return { erros: p.erros };
   if (formaExt !== undefined && f === null) {
     return mover(l.linha, 'forma_external_id', 'CARGA_DEPENDENCIA', 'Forma de pagamento ainda não existe no ERP: envie a forma antes.');
   }
+  const p = prepararCriacao('condicao_pagamento', { ...l, dados: { ...l.dados, ...(f?.nome ? { forma_nome: f.nome } : {}), ...(f?.tpag ? { forma_tpag: f.tpag } : {}) } });
+  if (!p.ok) return { erros: p.erros };
   if (!f?.tpag) return mover(l.linha, 'forma_codigo', 'CARGA_OBRIGATORIO', 'Forma de pagamento sem dados para criar a condição');
   const comDescricao = { ...d, ...(p.linha.dados.descricao === undefined ? {} : { descricao: p.linha.dados.descricao }) };
   // RN-CAD-15: os dias são os digitados; `parcelas_cartao` (legado) é derivada dos prazos.
@@ -751,7 +751,12 @@ export async function planejarEstoque(linhas: readonly LinhaEstoque[], st: Estad
     const linhaSaldo = real ? (await st.r.estoque.saldos({ filial_id: fil.id, produto_id: prodId, incluirInativos: true }))[0] : undefined;
     const existente = linhaSaldo?.quantidade;
     const extCarga = g.external_id ?? null;
-    const precisaLigar = linhaSaldo !== undefined && (linhaSaldo.inativo === true || (extCarga !== null && (linhaSaldo.external_id ?? null) !== extCarga));
+    if (linhaSaldo !== undefined && extCarga !== null && linhaSaldo.external_id != null && linhaSaldo.external_id !== extCarga) {
+      saidas.push({ linhas: g.linhas, saida: conflito(primeira, 'external_id') });
+      continue;
+    }
+    const precisaLigar = (linhaSaldo === undefined && g.saldo === 0 && extCarga !== null)
+      || (linhaSaldo !== undefined && (linhaSaldo.inativo === true || (extCarga !== null && (linhaSaldo.external_id ?? null) !== extCarga)));
     const atual = real && st.gravar ? await st.r.estoque.saldoParaAtualizar(fil.id, prodId) : existente;
     // RN-CAD-17: saldo fracionário só em produto de unidade KG ou M
     // (a unidade vem do produto do próprio lote, se ele foi lido nele, ou do gravado)
@@ -772,12 +777,13 @@ export async function planejarEstoque(linhas: readonly LinhaEstoque[], st: Estad
       continue;
     }
     if (aj.delta === 0) {
-      // Mesma quantidade: só reativa e liga o `external_id` (sem movimento de estoque).
+      // Mesma quantidade ou criação inicial com saldo 0: garante linha, reativa e liga o `external_id` (sem movimento de estoque).
       saidas.push({
         linhas: g.linhas,
         saida: {
-          efeito: 'atualizada',
+          efeito: existente === undefined ? 'inserida' : 'atualizada',
           async aplicar() {
+            if (existente === undefined) await st.r.estoque.saldoParaAtualizar(fil.id, prodId);
             await st.r.estoque.ligarSaldo(fil.id, prodId, extCarga);
             await publicarPronto(st.c, eventoEstoque(agregadoEstoque(fil.id, prodId), { filial_id: fil.id, produto_id: prodId, quantidade: g.saldo }));
           },

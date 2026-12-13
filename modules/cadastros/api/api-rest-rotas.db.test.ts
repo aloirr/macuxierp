@@ -1414,5 +1414,59 @@ describe.skipIf(!PG_DISPONIVEL)('API REST v1 de cadastros (T-0168 Fase 2B, Postg
     expect(nosFinais.every((n) => n.ativo === true && n.deleted_at === null)).toBe(true);
     expect(nosFinais.map((n) => `${n.external_id}:${n.id}`)).toEqual(idsIniciais);
   }, 60_000);
+
+  it('PR #1780 P0: POST /v1/estoque com saldo=0 vincula external_id e PUT /v1/estoque/:uuid reativa com mesmo saldo (delta=0) sem SQLSTATE 23514', async () => {
+    const tenantId = await criarTenant(efemero.admin, 'erp-pr1780-p0-est', ['cadastros']);
+    const credId = (
+      await admin(
+        `INSERT INTO cadastros.entrada_credencial (tenant_id, conector_id, chave_hmac, chave_prefixo)
+         VALUES ($1, 'conector-p0', decode($2, 'hex'), 'estp0001') RETURNING id`,
+        [tenantId, 'ee'.repeat(32)],
+      )
+    )[0]!.id as string;
+    const opts = { conectorId: 'conector-p0', credencialId: credId };
+
+    expect((await chamar(tenantId, 'POST', '/filiais', {
+      ...opts,
+      corpo: {
+        external_id: 'FIL-P0', codigo: '09', nome: 'Filial P0', cnpj: '11222333000181', crt: '3',
+        regime_pis_cofins: 'nao_cumulativo', logradouro: 'Rua A', numero: '1', bairro: 'Centro', cidade: 'Manaus', uf: 'AM', cep: '69050010', ativo: true,
+      },
+    })).resposta.status).toBe(201);
+
+    for (const sku of ['P0ZERO', 'P0VINT']) {
+      expect((await chamar(tenantId, 'POST', '/produtos', {
+        ...opts,
+        corpo: { external_id: sku, sku, nome: `Prod ${sku}`, unidade: 'UN', ncm: '22021000', cest: '0300700', ativo: true },
+      })).resposta.status).toBe(201);
+    }
+
+    const rZero = await chamar(tenantId, 'POST', '/estoque', {
+      ...opts,
+      corpo: { external_id: 'EST-P0-0', filial_external_id: 'FIL-P0', produto_external_id: 'P0ZERO', saldo: 0, ativo: true },
+    });
+    expect(rZero.resposta.status).toBe(201);
+    expect(rZero.resposta.corpo).toMatchObject({ external_id: 'EST-P0-0', saldo: 0 });
+    expect((await chamar(tenantId, 'GET', '/estoque/:id', { ...opts, params: { id: 'ext:EST-P0-0' } })).resposta.corpo).toMatchObject({
+      external_id: 'EST-P0-0',
+      saldo: 0,
+    });
+
+    const r25 = await chamar(tenantId, 'POST', '/estoque', {
+      ...opts,
+      corpo: { external_id: 'EST-P0-25', filial_external_id: 'FIL-P0', produto_external_id: 'P0VINT', saldo: 25, ativo: true },
+    });
+    expect(r25.resposta.status).toBe(201);
+    const id25 = String((r25.resposta.corpo as { id: string }).id);
+
+    expect((await chamar(tenantId, 'PATCH', '/estoque/:id', { ...opts, params: { id: id25 }, corpo: { ativo: false } })).resposta.status).toBe(200);
+    const rReativa = await chamar(tenantId, 'PUT', '/estoque/:id', {
+      ...opts,
+      params: { id: id25 },
+      corpo: { external_id: 'EST-P0-25', filial_external_id: 'FIL-P0', produto_external_id: 'P0VINT', saldo: 25, ativo: true },
+    });
+    expect(rReativa.resposta.status).toBe(200);
+    expect(rReativa.resposta.corpo).toMatchObject({ id: id25, external_id: 'EST-P0-25', saldo: 25, ativo: true });
+  }, 60_000);
 });
 
