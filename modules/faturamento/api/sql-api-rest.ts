@@ -211,6 +211,8 @@ interface LinhaNotaCrua {
   filial_id: string;
   cliente_id: string;
   cliente_external_id: string | null;
+  vendedor_id: string | null;
+  vendedor_external_id: string | null;
   modelo: number;
   serie: number;
   numero: number | null;
@@ -253,6 +255,8 @@ const COLUNAS_NOTA_REST = `
   n.filial_id,
   n.cliente_id,
   c.external_id AS cliente_external_id,
+  n.vendedor_id,
+  v.external_id AS vendedor_external_id,
   n.modelo::int AS modelo,
   n.serie::int AS serie,
   n.numero,
@@ -287,6 +291,7 @@ const COLUNAS_NOTA_REST = `
 const ORIGEM_NOTA_REST = `
   FROM faturamento.nota n
   LEFT JOIN cadastros.cliente_identidade_rest c ON c.tenant_id = n.tenant_id AND c.id = n.cliente_id
+  LEFT JOIN cadastros.vendedor_identidade_rest v ON v.tenant_id = n.tenant_id AND v.id = n.vendedor_id
   LEFT JOIN pedido.pedido_identidade_rest p ON p.tenant_id = n.tenant_id AND p.id = n.pedido_id
 `;
 
@@ -301,6 +306,8 @@ function mapearNota(l: LinhaNotaCrua): NotaFiscalRestItem {
     filial_id: l.filial_id,
     cliente_id: l.cliente_id,
     cliente_external_id: l.cliente_external_id,
+    vendedor_id: l.vendedor_id,
+    vendedor_external_id: l.vendedor_external_id,
     modelo: l.modelo,
     serie: l.serie,
     numero: l.numero,

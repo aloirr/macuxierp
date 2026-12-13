@@ -795,6 +795,8 @@ export const NotaFiscalRestItem = z.object({
   filial_id: Uuid,
   cliente_id: Uuid,
   cliente_external_id: z.string().max(200).nullable().optional(),
+  vendedor_id: Uuid.nullable().optional(),
+  vendedor_external_id: z.string().max(200).nullable().optional(),
   modelo: z.number().int(),
   serie: z.number().int().nonnegative(),
   numero: z.number().int().positive().nullable(),
