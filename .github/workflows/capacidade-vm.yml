@@ -1,0 +1,97 @@
+name: Capacidade da VM (somente leitura)
+
+on:
+  workflow_dispatch:
+    inputs:
+      destinatario:
+        type: string
+        description: Chave pública age para cifrar o relatório
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: capacidade-vm
+  cancel-in-progress: false
+
+jobs:
+  medir:
+    if: >-
+      github.repository == 'aloirr/macuxierp' && github.ref == 'refs/heads/main' &&
+      github.actor_id == '29822524' && github.triggering_actor == 'aloirr' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    environment:
+      name: PRODUCAO
+      deployment: false
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+
+      - name: Verificar o coletor e a chave pública antes do acesso
+        shell: bash
+        env:
+          DESTINATARIO: ${{ inputs.destinatario }}
+        run: |
+          set -euo pipefail
+          [[ "$DESTINATARIO" =~ ^age1[a-z0-9]+$ ]]
+          test -s .github/scripts/capacidade.py
+          cd "$RUNNER_TEMP"
+          curl -fsSL --proto '=https' --max-time 60 \
+            https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz -o age.tar.gz
+          echo '63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd  age.tar.gz' | sha256sum -c
+          tar -xzf age.tar.gz age/age
+          age/age -r "$DESTINATARIO" </dev/null >/dev/null
+
+      - name: Ler um minuto de métricas da VM e cifrar no runner
+        shell: bash
+        env:
+          CHAVE: ${{ secrets.PROD_SSH_KEY }}
+          HOST: ${{ secrets.PROD_HOST }}
+          USUARIO: ${{ secrets.PROD_USER }}
+          CONHECIDOS: ${{ secrets.PROD_SSH_KNOWN_HOSTS }}
+          DESTINATARIO: ${{ inputs.destinatario }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]
+          [[ "$USUARIO" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]]
+          pasta="$(mktemp -d)"
+          trap 'rm -f "$pasta"/{id,host,known_hosts}; rmdir "$pasta"' EXIT
+          # Mesmo formato de chave do publicar, inclusive em uma linha só.
+          bruto="$(printf '%s' "$CHAVE" | tr -d '\r')"
+          cab="$(printf '%s' "$bruto" | grep -o -- '-----BEGIN [A-Z0-9 ]*-----' | head -n1)"
+          tipo="${cab#-----BEGIN }"
+          rod="-----END ${tipo%-----}-----"
+          corpo="${bruto#*"$cab"}"
+          corpo="${corpo%%"$rod"*}"
+          {
+            printf '%s\n' "$cab"
+            printf '%s' "$corpo" | tr -d ' \t\n' | fold -w 70
+            printf '\n%s\n' "$rod"
+          } > "$pasta/id"
+          unset CHAVE bruto corpo
+          ssh-keygen -y -P '' -f "$pasta/id" >/dev/null 2>&1
+          if [[ -n "$CONHECIDOS" ]]; then
+            printf '%s\n' "$CONHECIDOS" > "$pasta/host"
+          else
+            ssh-keyscan -T 15 -t ed25519 "$HOST" > "$pasta/host" 2>/dev/null
+          fi
+          unset CONHECIDOS
+          GITHUB_STEP_SUMMARY=/dev/null bash .github/scripts/chave-host.sh "$pasta/host" capacidade "$pasta/known_hosts" >/dev/null
+          ssh -F /dev/null -T -i "$pasta/id" -o BatchMode=yes -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o HostKeyAlias=macuxierp-prod -o HostKeyAlgorithms=ssh-ed25519 \
+            -o UserKnownHostsFile="$pasta/known_hosts" -o ConnectTimeout=20 -o ForwardAgent=no \
+            "$USUARIO@$HOST" 'python3 -I -B -' < .github/scripts/capacidade.py 2>/dev/null |
+            "$RUNNER_TEMP/age/age" -r "$DESTINATARIO" -o "$RUNNER_TEMP/capacidade.json.age"
+
+      - name: Guardar somente o relatório cifrado por um dia
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: capacidade-vm
+          path: ${{ runner.temp }}/capacidade.json.age
+          if-no-files-found: error
+          retention-days: 1
