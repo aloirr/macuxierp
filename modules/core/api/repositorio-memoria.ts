@@ -36,6 +36,9 @@ import { decodificarCursorNotificacao, paginarNotificacoes } from '../domain/not
 export class RepositorioCoreMemoria implements RepositorioCore {
   empresaLinha: LinhaEmpresa | null = null;
   usuarios: (LinhaUsuario & { senha_hash: string; senha_temporaria_hash?: string | null; senha_temporaria_expira_em?: Date | null; perfil_acesso_id?: string | null; deleted_at?: Date | null })[] = [];
+  /** 2A-02: sessões em memória para conferir a revogação em testes de rota sem banco. */
+  sessoes: { id: string; usuario_id: string; revogada_em: Date | null }[] = [];
+  sessoesRevogadas: string[] = [];
   licencasLinhas: LinhaLicenca[] = [];
   certificadosLinhas: (LinhaCertificado & Partial<NovoCertificado>)[] = [];
   ambientesLinhas: (LinhaAmbiente & { alterado_por?: string })[] = [];
@@ -161,7 +164,18 @@ export class RepositorioCoreMemoria implements RepositorioCore {
     this.registrarSuperior(linha, null, agora);
     return linha;
   }
-  async atualizarUsuario(_tx: Transacao, id: string, patch: PatchUsuario, agora: Date, token?: Date): Promise<LinhaUsuario | null> {
+  async revogarSessoesUsuario(_tx: Transacao, usuarioId: string, agora = new Date()): Promise<number> {
+    this.sessoesRevogadas.push(usuarioId);
+    let revogadas = 0;
+    for (const s of this.sessoes) {
+      if (s.usuario_id === usuarioId && s.revogada_em === null) {
+        s.revogada_em = agora;
+        revogadas++;
+      }
+    }
+    return revogadas;
+  }
+  async atualizarUsuario(tx: Transacao, id: string, patch: PatchUsuario, agora: Date, token?: Date): Promise<LinhaUsuario | null> {
     const u = this.usuarios.find((x) => x.id === id);
     if (!u) throw new Error('sem usuário');
     if (token && token.getTime() !== u.updated_at.getTime()) return null;
@@ -171,21 +185,28 @@ export class RepositorioCoreMemoria implements RepositorioCore {
     if (senha_hash) Object.assign(u, { senha_hash, deve_trocar_senha: true });
     if (patch.acessa_sistema === false) Object.assign(u, { senha_hash: '' });
     if ((u.superior_id ?? null) !== antes) this.registrarSuperior(u, antes, agora);
+    if (patch.ativo === false || patch.acessa_sistema === false || patch.senha_hash !== undefined) {
+      await this.revogarSessoesUsuario(tx, id, agora);
+    }
     return u;
   }
-  async excluirUsuario(_tx: Transacao, id: string, agora: Date): Promise<LinhaUsuario | null> {
+  async excluirUsuario(tx: Transacao, id: string, agora: Date): Promise<LinhaUsuario | null> {
     const u = this.vivos().find((x) => x.id === id);
     if (!u) return null;
     Object.assign(u, { ativo: false, deleted_at: agora, updated_at: agora });
+    await this.revogarSessoesUsuario(tx, id, agora);
     return u;
   }
   /** Os não excluídos (RN-CORE-17), como o `deleted_at IS NULL` do adaptador SQL. */
   private vivos() {
     return this.usuarios.filter((u) => !u.deleted_at);
   }
-  async definirSenha(_tx: Transacao, id: string, senhaHash: string, agora: Date): Promise<void> {
-    const u = this.usuarios.find((x) => x.id === id);
-    if (u) Object.assign(u, { senha_hash: senhaHash, deve_trocar_senha: true, senha_temporaria_hash: null, senha_temporaria_expira_em: null, updated_at: agora });
+  async definirSenha(tx: Transacao, id: string, senhaHash: string, agora: Date): Promise<void> {
+    const u = this.vivos().find((x) => x.id === id);
+    if (u) {
+      Object.assign(u, { senha_hash: senhaHash, deve_trocar_senha: true, senha_temporaria_hash: null, senha_temporaria_expira_em: null, updated_at: agora });
+      await this.revogarSessoesUsuario(tx, id, agora);
+    }
   }
   async hashDaSenha(_tx: Transacao, usuarioId: string): Promise<string | null> {
     return (this.usuarios.find((x) => x.id === usuarioId) as { senha_hash?: string | null } | undefined)?.senha_hash ?? null;

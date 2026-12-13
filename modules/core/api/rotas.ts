@@ -404,7 +404,13 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
     if (patch.ativo === false) await exigirSemSubordinados(c, idDoParam(params, 'id'), { muda_perfil: false, inativa_ou_exclui: true });
     const r = await alterarUsuarioComTrava(repo, c.tx, idDoParam(params, 'id'), patch, c.agora, opcoes);
     if (r.tipo === 'nao_encontrado') throw erros.naoEncontrado('Usuário');
-    if (r.tipo === 'sem_mudanca') return null;
+    if (r.tipo === 'sem_mudanca') {
+      // 2A-02: mesmo se já estava inativo, garante que nenhuma sessão legada permaneça aberta na transação.
+      if (patch.ativo === false && 'revogarSessoesUsuario' in repo && typeof repo.revogarSessoesUsuario === 'function') {
+        await repo.revogarSessoesUsuario(c.tx, r.atual.id, c.agora);
+      }
+      return null;
+    }
     if (r.tipo === 'recusado') throw erros.regra('RN-CORE-01', r.mensagem);
     if (r.tipo === 'conflito') return ou409<LinhaUsuario>(null);
     const { antes, depois: novo } = r;
@@ -767,7 +773,7 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
         return { corpo: excluido };
       },
     }),
-    // RN-CORE-58: redefinir mata a senha atual (hash descartado) e manda a temporária por e-mail; ninguém vê a senha.
+    // RN-CORE-58 e 2A-02: redefinir mata a senha atual (hash descartado), revoga sessões vivas na mesma transação e manda a temporária por e-mail; ninguém vê a senha.
     definirRota({
       metodo: 'POST',
       caminho: '/usuarios/:id/redefinir-senha',

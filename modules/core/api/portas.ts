@@ -181,12 +181,14 @@ export interface RepositorioCore {
   /** RN-CORE-40 (0090): dos ids recebidos, só os de filiais vivas do tenant da sessão (outro tenant ou excluída não volta). */
   filiaisDoTenant(tx: Transacao, ids: readonly string[]): Promise<string[]>;
   criarUsuario(tx: Transacao, u: NovoUsuario, agora: Date): Promise<LinhaUsuario>;
-  /** token: 0 linhas = null */
+  /** token: 0 linhas = null. Inativar (`ativo: false`), tirar acesso (`acessa_sistema: false`) ou trocar `senha_hash` revoga as sessões vivas na mesma transação (2A-02). */
   atualizarUsuario(tx: Transacao, id: string, patch: PatchUsuario, agora: Date, token?: Date): Promise<LinhaUsuario | null>;
-  /** RN-CORE-17: exclusão lógica (ativo = false e deleted_at); some da lista e libera o e-mail. Já excluído = null. */
+  /** RN-CORE-17: exclusão lógica (ativo = false e deleted_at); some da lista, libera o e-mail e revoga as sessões vivas na mesma transação (2A-02). Já excluído = null. */
   excluirUsuario(tx: Transacao, id: string, agora: Date): Promise<LinhaUsuario | null>;
-  /** Zera também `senha_temporaria_hash` e `senha_temporaria_expira_em` (RN-CORE-13). */
+  /** Zera também `senha_temporaria_hash` e `senha_temporaria_expira_em` (RN-CORE-13) e revoga todas as sessões vivas do usuário na mesma transação (2A-02). */
   definirSenha(tx: Transacao, id: string, senhaHash: string, agora: Date): Promise<void>;
+  /** 2A-02 (RN-CORE-17, RN-CORE-58): revoga todas as sessões vivas (`revogada_em IS NULL`) do usuário em `plataforma.sessao` na transação corrente (RLS isola o tenant). */
+  revogarSessoesUsuario?(tx: Transacao, usuarioId: string, agora?: Date): Promise<number>;
   /**
    * RN-CORE-13: o primeiro login certo com a senha atual cancela a temporária pendente. Zera `senha_temporaria_hash` e
    * `senha_temporaria_expira_em` só se havia hash (vencida também é limpa: não há motivo para guardar hash morto).

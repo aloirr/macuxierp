@@ -400,6 +400,37 @@ describe('RF-CORE-02: usuários', () => {
     expect(JSON.stringify(t.auditoria.registros)).not.toContain(t.contas.hashes[0]);
     expect(t.auditoria.registros[0]).toMatchObject({ acao: 'core.usuario.senha_redefinida', entidade_id: ADM_ID });
   });
+
+  it('2A-02 (RN-CORE-17, RN-CORE-57, RN-CORE-58): inativar, excluir e redefinir senha revogam sessões do alvo; edição comum e senha temporária não revogam', async () => {
+    const t = montar();
+    const u1 = (await t.chamar('POST', '/usuarios', { corpo: novo })).corpo as { id: string };
+    const u2 = (await t.chamar('POST', '/usuarios', { corpo: { ...novo, email: 'outro@piloto.test' } })).corpo as { id: string };
+    t.repo.sessoes.push(
+      { id: 's-u1-a', usuario_id: u1.id, revogada_em: null },
+      { id: 's-u1-b', usuario_id: u1.id, revogada_em: null },
+      { id: 's-u2-a', usuario_id: u2.id, revogada_em: null },
+    );
+
+    // Edição de nome e envio de senha temporária (RN-CORE-57) não revogam sessões
+    await t.chamar('PATCH', '/usuarios/:id', { params: { id: u1.id }, corpo: { nome: 'Maria Editada' } });
+    await t.chamar('POST', '/usuarios/:id/senha-temporaria', { params: { id: u1.id } });
+    expect(t.repo.sessoes.filter((s) => s.usuario_id === u1.id && s.revogada_em === null)).toHaveLength(2);
+
+    // Inativar revoga todas as sessões vivas do alvo e mantém as de outro usuário
+    await t.chamar('POST', '/usuarios/:id/inativar', { params: { id: u1.id } });
+    expect(t.repo.sessoes.filter((s) => s.usuario_id === u1.id && s.revogada_em === null)).toHaveLength(0);
+    expect(t.repo.sessoes.find((s) => s.id === 's-u2-a')?.revogada_em).toBeNull();
+
+    // Redefinir senha revoga todas as sessões vivas do alvo
+    t.repo.sessoes.push({ id: 's-u2-b', usuario_id: u2.id, revogada_em: null });
+    await t.chamar('POST', '/usuarios/:id/redefinir-senha', { params: { id: u2.id } });
+    expect(t.repo.sessoes.filter((s) => s.usuario_id === u2.id && s.revogada_em === null)).toHaveLength(0);
+
+    // Excluir revoga todas as sessões vivas do alvo
+    t.repo.sessoes.push({ id: 's-u2-c', usuario_id: u2.id, revogada_em: null });
+    await t.chamar('POST', '/usuarios/:id/excluir', { params: { id: u2.id } });
+    expect(t.repo.sessoes.filter((s) => s.usuario_id === u2.id && s.revogada_em === null)).toHaveLength(0);
+  });
 });
 
 describe('RN-CORE-08: ambiente fiscal por filial', () => {

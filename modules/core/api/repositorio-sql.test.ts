@@ -100,4 +100,31 @@ describe('repositório SQL do core', () => {
     expect(ins(g1).params.at(-1)).toBe('upload');
     expect(ins(g2).params.at(-1)).toBe('teste');
   });
+
+  it('2A-02: inativar, excluir e definirSenha revogam sessões vivas em plataforma.sessao; edição comum ou 0 linhas não revogam', async () => {
+    const r = new RepositorioCoreSql();
+    const gAtivoFalse = gravador();
+    await r.atualizarUsuario(gAtivoFalse.tx, 'u-1', { ativo: false });
+    expect(gAtivoFalse.chamadas.some((c) => /UPDATE plataforma\.sessao SET revogada_em = now\(\) WHERE usuario_id = \$1 AND revogada_em IS NULL/.test(c.sql) && c.params[0] === 'u-1')).toBe(true);
+
+    const gNome = gravador();
+    await r.atualizarUsuario(gNome.tx, 'u-1', { nome: 'Novo Nome' });
+    expect(gNome.chamadas.some((c) => /plataforma\.sessao/.test(c.sql))).toBe(false);
+
+    const gExcluir = gravador();
+    await r.excluirUsuario(gExcluir.tx, 'u-2');
+    expect(gExcluir.chamadas.some((c) => /UPDATE plataforma\.sessao SET revogada_em = now\(\) WHERE usuario_id = \$1 AND revogada_em IS NULL/.test(c.sql) && c.params[0] === 'u-2')).toBe(true);
+
+    const gSenha = gravador();
+    await r.definirSenha(gSenha.tx, 'u-3', '$argon2id$novo');
+    expect(gSenha.chamadas.some((c) => /UPDATE plataforma\.sessao SET revogada_em = now\(\) WHERE usuario_id = \$1 AND revogada_em IS NULL/.test(c.sql) && c.params[0] === 'u-3')).toBe(true);
+
+    const chamadasVazias: string[] = [];
+    const txVazia: Transacao = { consultar: async <L,>(sql: string) => { chamadasVazias.push(sql); return [] as L[]; } };
+    const instante = new Date('2026-11-21T15:00:00Z');
+    await r.atualizarUsuario(txVazia, 'u-4', { ativo: false }, instante, instante);
+    await r.excluirUsuario(txVazia, 'u-4');
+    await r.definirSenha(txVazia, 'u-4', '$argon2id$x');
+    expect(chamadasVazias.some((s) => /plataforma\.sessao/.test(s))).toBe(false);
+  });
 });
