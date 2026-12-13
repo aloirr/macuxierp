@@ -198,6 +198,15 @@ export class RepositorioCoreSql implements RepositorioCore {
     return linha;
   }
 
+  /** 2A-02 (RN-CORE-17, RN-CORE-58): revoga todas as sessões vivas do usuário em `plataforma.sessao` na mesma transação (RLS isola o tenant). */
+  async revogarSessoesUsuario(tx: Transacao, usuarioId: string): Promise<number> {
+    const linhas = await tx.consultar<{ id: string }>(
+      'UPDATE plataforma.sessao SET revogada_em = now() WHERE usuario_id = $1 AND revogada_em IS NULL RETURNING id',
+      [usuarioId],
+    );
+    return linhas.length;
+  }
+
   async atualizarUsuario(tx: Transacao, id: string, p: PatchUsuario, _agora?: Date, token?: Date): Promise<LinhaUsuario | null> {
     // Nulos explícitos (limpar telefone, tirar o superior) vão por "tem a chave?" + valor; o resto segue o COALESCE.
     const [linha] = await tx.consultar<LinhaUsuario>(
@@ -214,6 +223,9 @@ export class RepositorioCoreSql implements RepositorioCore {
       if (ehEmailEmUso(e)) throw erros.emailEmUso();
       throw e;
     });
+    if (linha && (p.ativo === false || p.acessa_sistema === false || p.senha_hash !== undefined)) {
+      await this.revogarSessoesUsuario(tx, id);
+    }
     return linha ?? null;
   }
 
@@ -223,6 +235,7 @@ export class RepositorioCoreSql implements RepositorioCore {
       `UPDATE plataforma.usuario SET ativo = false, deleted_at = now() WHERE id = $1 AND deleted_at IS NULL RETURNING ${COLUNAS_USUARIO}`,
       [id],
     );
+    if (linha) await this.revogarSessoesUsuario(tx, id);
     return linha ?? null;
   }
 
@@ -244,10 +257,12 @@ export class RepositorioCoreSql implements RepositorioCore {
   }
   async definirSenha(tx: Transacao, id: string, senhaHash: string): Promise<void> {
     // Nova senha provisória também zera a trava do login; T-0052: e exige a troca no próximo acesso; 0048: e descarta a temporária.
-    await tx.consultar(
-      'UPDATE plataforma.usuario SET senha_hash = $2, deve_trocar_senha = true, falhas_login = 0, bloqueado_ate = NULL, senha_temporaria_hash = NULL, senha_temporaria_expira_em = NULL WHERE id = $1',
+    // 2A-02: revoga todas as sessões vivas do usuário na mesma transação.
+    const linhas = await tx.consultar<{ id: string }>(
+      'UPDATE plataforma.usuario SET senha_hash = $2, deve_trocar_senha = true, falhas_login = 0, bloqueado_ate = NULL, senha_temporaria_hash = NULL, senha_temporaria_expira_em = NULL WHERE id = $1 AND deleted_at IS NULL RETURNING id',
       [id, senhaHash],
     );
+    if (linhas.length > 0) await this.revogarSessoesUsuario(tx, id);
   }
 
   async travarAdministradoresAtivos(tx: Transacao): Promise<void> {
