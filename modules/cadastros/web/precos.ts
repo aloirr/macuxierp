@@ -4,6 +4,7 @@
  * (`errosDaApi`). Os itens (preço por produto e filial) têm rota própria (`PUT /tabelas-preco/:id/itens`) e ficam fora deste formulário.
  */
 import type { Perfil } from '@macuxierp/platform-sdk';
+import { formatarDataCivil } from '@macuxierp/platform-sdk/formatar';
 import { definirPaginaLista } from '@macuxierp/platform-sdk/listas';
 import { TabelaPreco, TabelaPrecoAtualizacao, TabelaPrecoDados } from '../contracts';
 import { validarVigenciaTabela } from '../domain';
@@ -22,8 +23,8 @@ export const paginaTabelasPreco = definirPaginaLista({
   id: 'tabelas-preco', api: API_TABELAS_PRECO, item: TabelaPreco, busca: true, inativos: true,
   colunas: [
     { id: 'nome', titulo: 'Nome', valor: (t) => t.nome },
-    { id: 'vigencia_inicio', titulo: 'Início', valor: (t) => t.vigencia_inicio },
-    { id: 'vigencia_fim', titulo: 'Fim', valor: (t) => t.vigencia_fim ?? '' },
+    { id: 'vigencia_inicio', titulo: 'Início', valor: (t) => formatarDataCivil(t.vigencia_inicio) },
+    { id: 'vigencia_fim', titulo: 'Fim', valor: (t) => (t.vigencia_fim ? formatarDataCivil(t.vigencia_fim) : '') },
     { id: 'padrao', titulo: 'Padrão', valor: (t) => simNao(t.padrao) },
     colunaSituacao(),
   ],

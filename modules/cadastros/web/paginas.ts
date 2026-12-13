@@ -4,7 +4,7 @@
  * só esconde o botão: a proteção real é a da API (RN-CORE-02).
  */
 import { ConsultaLista, ConsultaPaginada, LIMITE_PADRAO, lerFiltros, paraCsv, pode, type Acao, type ColunaCsv, type PaginaBase, type Perfil, type ValorCsv } from '@macuxierp/platform-sdk';
-import { formatarQuantidade } from '@macuxierp/platform-sdk/formatar';
+import { formatarDataCivil, formatarQuantidade } from '@macuxierp/platform-sdk/formatar';
 import { AGRUPAR_PRAZOS_POR, ROTULO_AJUSTE_PCT_NA_LISTA, ROTULO_PRAZO_MEDIO, ajusteNaLista, diasDoPrazo, prazoMedioNaLista, rotuloDaForma } from './prazos';
 import { colunaSituacao, type ExtrasDeColuna, type Selo, type TipoColuna } from './edicao';
 import { ROTA_CLIENTE, ROTA_CLIENTE_NOVO, ROTA_CLIENTES, paginaClientes } from './clientes';
@@ -101,7 +101,12 @@ export const PAGINAS: readonly PaginaCadastros[] = [
   },
   {
     id: 'oficiais', menu: 'Tabelas oficiais', titulo: 'Tabelas oficiais', rota: '/cadastros/oficiais', api: '/v1/cadastros/oficiais/ncm', filtros: ['uf', 'tipo', 'data'],
-    colunas: [{ chave: 'codigo', rotulo: 'Código' }, { chave: 'descricao', rotulo: 'Descrição' }, { chave: 'vigencia_inicio', rotulo: 'Vigência desde' }, { chave: 'vigencia_fim', rotulo: 'Vigência até' }],
+    colunas: [
+      { chave: 'codigo', rotulo: 'Código' },
+      { chave: 'descricao', rotulo: 'Descrição' },
+      { chave: 'vigencia_inicio', rotulo: 'Vigência desde', formatar: (v) => (typeof v === 'string' && v ? formatarDataCivil(v) : '') },
+      { chave: 'vigencia_fim', rotulo: 'Vigência até', formatar: (v) => (typeof v === 'string' && v ? formatarDataCivil(v) : '') },
+    ],
   },
 ];
 
