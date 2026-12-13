@@ -708,7 +708,7 @@ export const SegredoWebhookApiRest = z
   .regex(/^whsec_[A-Za-z0-9_-]{43}$/, 'Segredo de webhook inválido');
 export type SegredoWebhookApiRest = z.infer<typeof SegredoWebhookApiRest>;
 
-/** Os 17 eventos de domínio assináveis em `plataforma.api_webhook.eventos` (exclui o sintético `plataforma.webhook.teste@v1`; 0129; ADR 0035). */
+/** Os 18 eventos de domínio assináveis em `plataforma.api_webhook.eventos` (exclui o sintético `plataforma.webhook.teste@v1`; 0129; ADR 0035). */
 export const EVENTOS_WEBHOOK_ASSINAVEIS = Object.freeze([
   'cadastros.filial.alterada@v1',
   'cadastros.vendedor.alterado@v1',
@@ -723,6 +723,7 @@ export const EVENTOS_WEBHOOK_ASSINAVEIS = Object.freeze([
   'pedido.pedido.recusado@v1',
   'pedido.pedido.cancelado@v1',
   'pedido.pedido.faturado@v1',
+  'pedido.pedido.retorno_operacional@v1',
   'faturamento.titulo.gerado@v1',
   'faturamento.titulo.baixado@v1',
   'faturamento.nota.autorizada@v1',
@@ -766,6 +767,7 @@ export const ESCOPOS_POR_EVENTO_WEBHOOK: Readonly<Record<EventoWebhookApiRest, r
   'pedido.pedido.recusado@v1': Object.freeze(['pedidos:webhook'] as const),
   'pedido.pedido.cancelado@v1': Object.freeze(['pedidos:webhook'] as const),
   'pedido.pedido.faturado@v1': Object.freeze(['pedidos:webhook'] as const),
+  'pedido.pedido.retorno_operacional@v1': Object.freeze(['pedidos:webhook'] as const),
   'faturamento.titulo.gerado@v1': Object.freeze(['titulos:webhook'] as const),
   'faturamento.titulo.baixado@v1': Object.freeze(['titulos:webhook'] as const),
   'faturamento.nota.autorizada@v1': Object.freeze(['notas-fiscais:webhook'] as const),

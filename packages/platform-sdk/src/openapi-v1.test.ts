@@ -88,9 +88,10 @@ describe('T-0168 Fase 1D — OpenAPI 3.1.0 determinístico (ADR 0027 §8, RF-INF
     expect(doc1.paths['/v1/openapi.json']).toHaveProperty('get');
     expect((doc1.paths['/v1/openapi.json'] as { get: { security: unknown[] } }).get.security).toEqual([]);
 
-    // Todos os 18 eventos de webhook (17 assináveis + 1 sintético) publicados na seção OpenAPI 3.1 `webhooks`
+    // Todos os 19 eventos de webhook (18 assináveis + 1 sintético) publicados na seção OpenAPI 3.1 `webhooks`
     expect(Object.keys(doc1.webhooks).sort()).toEqual([...EVENTOS_WEBHOOK_API_REST].sort());
-    expect(Object.keys(doc1.webhooks)).toHaveLength(18);
+    expect(Object.keys(doc1.webhooks)).toHaveLength(19);
+    expect(doc1.webhooks['pedido.pedido.retorno_operacional@v1']).toBeDefined();
     expect(doc1.webhooks['cadastros.catalogo_no.alterado@v1']).toBeUndefined();
   });
 

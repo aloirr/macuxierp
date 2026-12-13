@@ -79,6 +79,8 @@ export function confereInatividade(metodo: string, rota: string | undefined): bo
 }
 
 interface EntradaCache {
+  tenant_id: string;
+  usuario_id: string;
   conferidoEm: number;
   /** Até quando a sessão segue ativa sem nova conferência (o menor entre a ociosidade e o máximo). */
   ativaAte: number;
@@ -86,11 +88,19 @@ interface EntradaCache {
   contou: boolean;
 }
 
+/** Porta mínima de invalidação imediata do cache de inatividade das sessões BKO (logout, suspensão, inativação, senha). */
+export interface InvalidacaoSessoesBko {
+  esquecer(familia: string): void;
+  esquecerUsuario(usuarioId: string, excetoFamilia?: string | null): void;
+  esquecerTenant(tenantId: string): void;
+  esquecerTodos(): void;
+}
+
 /**
  * Conferência por pedido com cache em memória por família (30 s, `SESSAO_TOQUE_MS`): dentro dele, sem banco. O cache
  * cheio por um toque sem uso não dispensa o pedido que conta (senão o uso se perderia). Uma instância por app.
  */
-export class ConferenciaInatividade {
+export class ConferenciaInatividade implements InvalidacaoSessoesBko {
   private readonly cache = new Map<string, EntradaCache>();
 
   constructor(
@@ -122,13 +132,32 @@ export class ConferenciaInatividade {
     // O fim em hora do banco, trazido para a hora da API pelo desvio entre os dois relógios.
     const desvio = t - r.agora.getTime();
     const ativaAte = Math.min(r.ultimo_uso_em.getTime() + SESSAO_OCIOSA_MAX_MS, r.iniciada_em.getTime() + SESSAO_MAXIMA_BKO_MS) + desvio;
-    this.guardar(familia, { conferidoEm: t, ativaAte, contou: contarUso });
+    this.guardar(familia, { tenant_id: sessao.tenant_id, usuario_id: sessao.usuario_id, conferidoEm: t, ativaAte, contou: contarUso });
     return null;
   }
 
   /** Tira a família do cache (sair, "Continuar", expiração pelo refresh). */
   esquecer(familia: string): void {
     this.cache.delete(familia);
+  }
+
+  /** Tira do cache todas as famílias do usuário (inativação, exclusão, redefinição ou troca de senha). */
+  esquecerUsuario(usuarioId: string, excetoFamilia?: string | null): void {
+    for (const [familia, entrada] of this.cache) {
+      if (entrada.usuario_id === usuarioId && familia !== excetoFamilia) this.cache.delete(familia);
+    }
+  }
+
+  /** Tira do cache todas as famílias do tenant (suspensão/encerramento de empresa). */
+  esquecerTenant(tenantId: string): void {
+    for (const [familia, entrada] of this.cache) {
+      if (entrada.tenant_id === tenantId) this.cache.delete(familia);
+    }
+  }
+
+  /** Limpa todo o cache de inatividade (ex.: revogação/inativação por e-mail sem id explícito na rota). */
+  esquecerTodos(): void {
+    this.cache.clear();
   }
 
   /** Quantas famílias estão no cache (para os testes do teto). */

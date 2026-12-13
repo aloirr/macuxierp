@@ -128,7 +128,7 @@ describe('Esteira Turbo Macuxi — Lote D (ERP)', () => {
       migracaoResultado: { ok: true, headAplicada: true, errosGrantRls: 0 },
       workerEstado: { status: 'running', restarting: false, restartCount: 0, health: 'healthy' },
       mailIncluido: true,
-      mailSaude: { status: 200 },
+      mailSaude: { status: 200, json: { ok: true, banco: 'ok', servico: 'macuxierp-mail', versao: 'v0.3.78' } },
     };
     assert.equal(avaliarQuatroProvas(base).ok, true);
     assert.equal(avaliarQuatroProvas({ ...base, saudeApi: { status: 200, json: { versao: 'v0.3.77', modo: 'operacao', banco: 'ok' } } }).ok, false);
@@ -139,6 +139,27 @@ describe('Esteira Turbo Macuxi — Lote D (ERP)', () => {
     assert.equal(avaliarQuatroProvas({ ...base, migracaoResultado: { ok: true, headAplicada: true, errosGrantRls: 1 } }).ok, false);
     assert.equal(avaliarQuatroProvas({ ...base, workerEstado: { status: 'running', restarting: true, restartCount: 3, health: 'unhealthy' } }).ok, false);
     assert.equal(avaliarQuatroProvas({ ...base, mailSaude: { status: 503 } }).ok, false);
+    // 3A-01: prova (d) do Mail exige JSON válido com ok=true, banco='ok' e versao===versaoEsperada
+    assert.equal(avaliarQuatroProvas({ ...base, mailSaude: { status: 200 } }).ok, false);
+    const mailVersaoAntiga = avaliarQuatroProvas({
+      ...base,
+      mailSaude: { status: 200, json: { ok: true, banco: 'ok', servico: 'macuxierp-mail', versao: 'v0.3.81' } },
+    });
+    assert.equal(mailVersaoAntiga.ok, false);
+    assert.match(mailVersaoAntiga.falhas.join('\n'), /v0\.3\.81/);
+    const mailBancoErro = avaliarQuatroProvas({
+      ...base,
+      mailSaude: { status: 200, json: { ok: true, banco: 'indisponivel', servico: 'macuxierp-mail', versao: 'v0.3.78' } },
+    });
+    assert.equal(mailBancoErro.ok, false);
+    assert.match(mailBancoErro.falhas.join('\n'), /banco="indisponivel"/);
+    assert.equal(
+      avaliarQuatroProvas({
+        ...base,
+        mailSaude: { status: 200, json: { ok: false, banco: 'ok', servico: 'macuxierp-mail', versao: 'v0.3.78' } },
+      }).ok,
+      false,
+    );
   });
 
   it('empacotamento .tar.zst com macuxierp-mail + assinatura Ed25519 + rollback automático em aplicar-release-s3.sh sob falha pós-deploy', () => {
@@ -296,5 +317,132 @@ describe('Esteira Turbo Macuxi — Lote D (ERP)', () => {
 
     const semTag = calcularMailAfetado({ shaAlvo: SHA40 }, () => '');
     assert.equal(semTag.mail_afetado, true);
+  });
+
+  it('3A-01: empacotar-versao.sh emite MACUXIERP_VERSAO_MAIL e instalar-pacote.sh atualiza Mail com --project-name macuxierp-mail, rm prévio e sem || true', () => {
+    const subDir = path.join(tmpBase, 'reg-3a01');
+    const binDir = path.join(subDir, 'bin');
+    const dockerLog = path.join(subDir, 'docker.log');
+    mkdirSync(binDir, { recursive: true });
+    const dockerBin = path.join(binDir, 'docker');
+    writeFileSync(
+      dockerBin,
+      `#!/usr/bin/env bash
+set -euo pipefail
+echo "docker $*" >> "${dockerLog}"
+if [ "\${1:-}" = "save" ]; then
+  out=""
+  shift
+  while [ $# -gt 0 ]; do
+    if [ "$1" = "-o" ]; then out="$2"; shift 2; else shift; fi
+  done
+  printf 'FAKE-DOCKER-IMAGE-TAR\\n' > "$out"
+  exit 0
+fi
+if [ "\${1:-}" = "image" ] && [ "\${2:-}" = "inspect" ]; then
+  echo "sha256:${'e'.repeat(64)}"
+  exit 0
+fi
+if [ "\${FALHAR_MAIL_UP:-0}" = "1" ] && [ "\${1:-}" = "compose" ] && [[ " $* " == *" macuxierp-mail"* ]] && [[ " $* " == *" up "* ]]; then
+  echo "Bind for 127.0.0.1:8300 failed: port is already allocated" >&2
+  exit 1
+fi
+exit 0
+`,
+      { mode: 0o755 },
+    );
+    chmodSync(dockerBin, 0o755);
+    const envStub = { ...process.env, PATH: `${binDir}:${process.env.PATH}` };
+
+    const relDir = path.join(subDir, 'release');
+    const emp = spawnSync(
+      'bash',
+      [
+        path.join(DIR_PROD, 'empacotar-versao.sh'),
+        '--versao',
+        'v0.3.87',
+        '--sha',
+        SHA40,
+        '--imagem-api',
+        'macuxierp-api:v0.3.87',
+        '--imagem-web',
+        'macuxierp-web:v0.3.87',
+        '--imagem-mail',
+        'macuxierp-mail:v0.3.87',
+        '--formato',
+        'zst',
+        '--saida',
+        relDir,
+        '--repo',
+        DIR_REPO,
+      ],
+      { env: envStub, encoding: 'utf8', timeout: 60_000 },
+    );
+    assert.equal(emp.status, 0, `${emp.stdout}\n${emp.stderr}`);
+
+    // 1) Verifica MACUXIERP_VERSAO_MAIL=v0.3.87 gravado no imagens.manifest dentro do pacote
+    const pacoteZst = path.join(relDir, 'macuxierp-v0.3.87.tar.zst');
+    const extrair = spawnSync('bash', ['-lc', `zstd -dc "${pacoteZst}" | tar -xOf - macuxierp-v0.3.87/imagens/imagens.manifest`], {
+      encoding: 'utf8',
+    });
+    assert.equal(extrair.status, 0, extrair.stderr);
+    assert.match(extrair.stdout, /^MACUXIERP_IMAGEM_MAIL=macuxierp-mail:v0\.3\.87$/m);
+    assert.match(extrair.stdout, /^MACUXIERP_VERSAO_MAIL=v0\.3\.87$/m);
+
+    // 2) Executa instalar-pacote.sh em cenário de atualização (setup-concluido.json + banco.env presentes, PULAR_UP=0)
+    const pastaApp = path.join(subDir, 'opt-erp');
+    const configDir = path.join(subDir, 'etc-macuxi');
+    mkdirSync(pastaApp, { recursive: true });
+    mkdirSync(path.join(configDir, 'erp'), { recursive: true });
+    writeFileSync(path.join(configDir, 'erp', 'setup-concluido.json'), '{"ok":true}\n');
+    writeFileSync(path.join(pastaApp, 'banco.env'), 'MACUXI_PG_HOST=127.0.0.1\nMACUXI_PG_PORTA=5432\n');
+
+    const instOk = spawnSync(
+      'bash',
+      [
+        path.join(DIR_PROD, 'instalar-pacote.sh'),
+        pacoteZst,
+        '--usuario',
+        userInfo().username,
+        '--pasta',
+        pastaApp,
+        '--config-dir',
+        configDir,
+      ],
+      { env: envStub, encoding: 'utf8', timeout: 60_000 },
+    );
+    assert.equal(instOk.status, 0, `${instOk.stdout}\n${instOk.stderr}`);
+
+    // imagens.mail.env deve estar atualizado com a nova imagem e versão
+    const mailEnv = readFileSync(path.join(pastaApp, 'imagens.mail.env'), 'utf8');
+    assert.match(mailEnv, /^MACUXIERP_IMAGEM_MAIL=macuxierp-mail:v0\.3\.87$/m);
+    assert.match(mailEnv, /^MACUXIERP_VERSAO_MAIL=v0\.3\.87$/m);
+
+    // docker.log deve mostrar rm dos containers anteriores ANTES de docker compose --project-name macuxierp-mail up
+    const linhasLog = readFileSync(dockerLog, 'utf8').trim().split('\n');
+    const idxRm = linhasLog.findIndex((l) => l.startsWith('docker rm -f macuxierp-mail '));
+    const idxUp = linhasLog.findIndex(
+      (l) => l.includes('docker compose --project-name macuxierp-mail') && l.includes('up -d --no-deps --force-recreate macuxierp-mail'),
+    );
+    assert.ok(idxRm >= 0, `esperado docker rm -f prévio no log:\n${linhasLog.join('\n')}`);
+    assert.ok(idxUp > idxRm, `esperado compose up --project-name macuxierp-mail após docker rm:\n${linhasLog.join('\n')}`);
+
+    // 3) Quando docker compose up do Mail falha (ex.: conflito na porta 8300), instalar-pacote.sh NÃO engole com || true
+    const instFalha = spawnSync(
+      'bash',
+      [
+        path.join(DIR_PROD, 'instalar-pacote.sh'),
+        pacoteZst,
+        '--usuario',
+        userInfo().username,
+        '--pasta',
+        pastaApp,
+        '--config-dir',
+        configDir,
+      ],
+      { env: { ...envStub, FALHAR_MAIL_UP: '1' }, encoding: 'utf8', timeout: 60_000 },
+    );
+    assert.notEqual(instFalha.status, 0, 'instalar-pacote.sh não pode engolir falha ao subir macuxierp-mail');
+    assert.match(instFalha.stderr, /port is already allocated/);
   });
 });

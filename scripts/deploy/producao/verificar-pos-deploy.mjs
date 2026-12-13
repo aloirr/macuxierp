@@ -7,7 +7,7 @@
  *   (b) Modo operação: modo === "operacao" e banco === "ok" (nunca primeira_configuracao nem manutencao_banco);
  *   (c) Migrações: consulta SQL READ ONLY confirma migracao_head aplicada em schema_migrations e 0 erros GRANT/RLS;
  *   (d) Worker (e Mail quando incluído): container worker em estado running estável (sem restart loop) com sonda ativa
- *       (e macuxierp-mail :8200/saude == 200 quando mailIncluido === true).
+ *       (e macuxierp-mail /saude HTTP 200 com ok === true, banco === "ok" e versao === versaoEsperada quando mailIncluido === true).
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -73,8 +73,18 @@ export function avaliarQuatroProvas({
   }
 
   if (mailIncluido) {
-    if (!mailSaude || mailSaude.status !== 200) {
-      falhas.push(`prova (d) falhou: macuxierp-mail /saude retornou HTTP ${mailSaude?.status ?? 'erro'} (esperado 200)`);
+    if (!mailSaude || mailSaude.status !== 200 || !mailSaude.json) {
+      falhas.push(`prova (d) falhou: macuxierp-mail /saude retornou HTTP ${mailSaude?.status ?? 'erro'} (esperado 200 com JSON válido)`);
+    } else {
+      if (mailSaude.json.ok !== true) {
+        falhas.push(`prova (d) falhou: macuxierp-mail /saude retornou ok=${String(mailSaude.json.ok)} (exigido true)`);
+      }
+      if (mailSaude.json.banco !== 'ok') {
+        falhas.push(`prova (d) falhou: macuxierp-mail /saude retornou banco="${mailSaude.json.banco ?? 'ausente'}" (exigido "ok")`);
+      }
+      if (versaoEsperada && mailSaude.json.versao !== versaoEsperada) {
+        falhas.push(`prova (d) falhou: versão em macuxierp-mail /saude é "${mailSaude.json.versao ?? ''}", esperada "${versaoEsperada}"`);
+      }
     }
   }
 

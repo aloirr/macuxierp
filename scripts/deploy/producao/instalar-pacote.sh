@@ -192,6 +192,16 @@ chmod 644 "$PASTA/compose.standalone.yml"
 cp -p "$RAIZ_EXTRAIDA/imagens/imagens.manifest" "$PASTA/imagens.env"
 chmod 600 "$PASTA/imagens.env"
 [ "$(id -u)" -eq 0 ] && chown "$USUARIO:$SOCK_GRP" "$PASTA/imagens.env" 2>/dev/null || true
+if [ "$MAIL_NO_PACOTE" -eq 1 ]; then
+  MAIL_IMG="$(grep -E '^MACUXIERP_IMAGEM_MAIL=' "$PASTA/imagens.env" | tail -n1 | cut -d= -f2- | tr -d '\r' || true)"
+  MAIL_VER="$(grep -E '^MACUXIERP_VERSAO_MAIL=' "$PASTA/imagens.env" | tail -n1 | cut -d= -f2- | tr -d '\r' || true)"
+  [ -z "$MAIL_VER" ] && MAIL_VER="$(grep -E '^MACUXIERP_VERSAO=' "$PASTA/imagens.env" | tail -n1 | cut -d= -f2- | tr -d '\r' || true)"
+  if [ -n "$MAIL_IMG" ]; then
+    printf 'MACUXIERP_IMAGEM_MAIL=%s\nMACUXIERP_VERSAO_MAIL=%s\n' "$MAIL_IMG" "${MAIL_VER:-dev}" > "$PASTA/imagens.mail.env"
+    chmod 600 "$PASTA/imagens.mail.env"
+    [ "$(id -u)" -eq 0 ] && chown "$USUARIO:$SOCK_GRP" "$PASTA/imagens.mail.env" 2>/dev/null || true
+  fi
+fi
 
 # Prepara .env, gerados.env e banco.env sem exigir arquivos de terceiros
 MACUXIERP_DIR="$PASTA" MACUXI_DBCTL_DIR="$CONFIG_DIR" MACUXI_FDV_DIR="${MACUXI_FDV_DIR:-/opt/macuxi-inexistente}" \
@@ -336,8 +346,13 @@ MAILSA
         chmod 644 "$PASTA/compose.mail.standalone.yml"
         MAIL_COMPOSE+=(-f compose.mail.standalone.yml)
       fi
+      MAIL_ENV_ARGS=(--env-file .env --env-file gerados.env --env-file imagens.env)
+      [ -f imagens.mail.env ] && MAIL_ENV_ARGS+=(--env-file imagens.mail.env)
+      [ -f banco.env ] && MAIL_ENV_ARGS+=(--env-file banco.env)
+      # Remove containers legados/anteriores antes de subir sob --project-name macuxierp-mail para evitar conflito na porta 8300 (3A-01).
+      docker rm -f macuxierp-mail macuxierp-macuxierp-mail-1 macuxierp-mail-macuxierp-mail-1 2>/dev/null || true
       MACUXIERP_REDE_TUNEL="${MACUXIERP_REDE_TUNEL:-macuxierp_tunel}" \
-        docker compose "${MAIL_COMPOSE[@]}" "${ENV_ARGS[@]}" up -d --no-deps macuxierp-mail || true
+        docker compose --project-name macuxierp-mail "${MAIL_COMPOSE[@]}" "${MAIL_ENV_ARGS[@]}" up -d --no-deps --force-recreate macuxierp-mail
     fi
   )
 fi

@@ -16,6 +16,7 @@ import {
   verificarRequisicaoIdentidadeHmac,
   type Banco,
 } from '@macuxierp/platform-sdk';
+import type { InvalidacaoSessoesBko } from './auth/inatividade';
 
 export interface ContaRemotaFdv {
   usuario_id: string;
@@ -195,7 +196,7 @@ export const portaIdentidadesFdvVazia: PortaIdentidadesFdv = {
 /** Monta as rotas HMAC do Hub de Identidades no Macuxi ERP (para o FDV consultar/sincronizar). */
 export function registrarRotasIdentidadesHubErp(
   app: FastifyInstance,
-  deps: { banco: Banco; segredoHmac: string | null },
+  deps: { banco: Banco; segredoHmac: string | null; invalidarSessoes?: InvalidacaoSessoesBko },
 ): void {
   const exigirHmac = (req: FastifyRequest, reply: FastifyReply): boolean => {
     if (!deps.segredoHmac || deps.segredoHmac.trim().length < 16) {
@@ -249,6 +250,9 @@ export function registrarRotasIdentidadesHubErp(
         );
         return r?.d;
       });
+      if (entrada.ativa === false || entrada.senha_hash_argon2id) {
+        deps.invalidarSessoes?.esquecerTodos();
+      }
       return reply.header('cache-control', 'no-store').send({ ok: true, resultado: res });
     }
 

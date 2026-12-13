@@ -94,6 +94,7 @@ MACUXIERP_IMAGEM_WEB=${IMAGEM_WEB}
 EOF
 if [ "$MAIL_INCLUIDO" = "true" ]; then
   printf 'MACUXIERP_IMAGEM_MAIL=%s\n' "$IMAGEM_MAIL" >> "$RAIZ_PKG/imagens/imagens.manifest"
+  printf 'MACUXIERP_VERSAO_MAIL=%s\n' "$VERSAO" >> "$RAIZ_PKG/imagens/imagens.manifest"
 fi
 
 printf '%s\n' "$VERSAO" > "$RAIZ_PKG/versao.txt"
