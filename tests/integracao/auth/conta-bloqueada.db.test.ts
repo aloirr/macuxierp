@@ -101,8 +101,8 @@ describe.skipIf(!PG_DISPONIVEL)('T-0111: conta bloqueada (423), limite por IP (4
     await envio.esperar();
     const m = envio.enviados.at(-1) as (typeof envio.enviados)[number] & { html?: string };
     expect(m.para).toBe(EMAIL_BLOQ);
-    // multipart: as duas partes com o e-mail que a API recebeu e sem o código da empresa (ADR 0021; o texto é do SDK e do design)
-    for (const parte of [m.texto, m.html ?? '']) {
+    // multipart: as duas partes com o e-mail que a API recebeu (no HTML com `<wbr>` após `@`, V1 #1785) e sem o código da empresa (ADR 0021)
+    for (const parte of [m.texto, (m.html ?? '').replace(/<wbr>/g, '')]) {
       expect(parte).toContain(EMAIL_BLOQ);
       expect(parte).not.toContain(SLUG.toUpperCase());
     }

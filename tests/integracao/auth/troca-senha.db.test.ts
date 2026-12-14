@@ -45,7 +45,7 @@ const FORA_DA_REGRA: { nome: string; senha: string; regras: RegraSenhaId[]; text
   { nome: '7 caracteres', senha: 'abcde1!', regras: ['caracteres'], texto: '8 caracteres ou mais' },
   { nome: 'sem letra', senha: '1234567!', regras: ['letra'], texto: 'Uma letra' },
   { nome: 'sem especial', senha: 'abcdefg1', regras: ['especial'], texto: 'Um caractere especial' },
-  { nome: 'espaço não é especial', senha: 'abcdef1 ', regras: ['especial'], texto: 'Um caractere especial' },
+  { nome: 'espaço não conta nos 8 nem é especial', senha: 'abcdef1 ', regras: ['caracteres', 'especial'], texto: '8 caracteres ou mais; Um caractere especial' },
   { nome: 'vazia', senha: '', regras: ['caracteres', 'letra', 'especial'], texto: '8 caracteres ou mais; Uma letra; Um caractere especial' },
 ];
 /** Exatamente 8 caracteres, com letra, número e especial: o limite que passa. */
