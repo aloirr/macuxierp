@@ -428,8 +428,8 @@ describe('T-0076: POST /v1/auth/esqueci (tenant)', () => {
     const temporaria = /Senha temporária: (\S+)/.exec(enviado!.texto)?.[1];
     expect(temporaria).toHaveLength(TAMANHO_SENHA_TEMPORARIA);
     expect(enviado!.assunto).toBe('Sua senha temporária do Macuxi ERP');
-    // T-0111: a mesma mensagem em HTML (modelo do design), com o e-mail da conta; ADR 0021 §6: sem o código da empresa
-    expect(enviado!.html).toContain('>adm@exemplo.com</td>');
+    // T-0111 + V1 (#1785): a mesma mensagem em HTML (modelo do design), com quebra limpa após `@` (`@<wbr>`); ADR 0021 §6: sem o código da empresa
+    expect(enviado!.html).toContain('>adm@<wbr>exemplo.com</td>');
     expect(enviado!.texto).toContain('Vale por 72 horas');
     expect(enviado!.texto).toContain('E-mail: adm@exemplo.com');
     for (const parte of [enviado!.texto, enviado!.html]) {

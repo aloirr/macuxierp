@@ -9,11 +9,11 @@ import { tmpdir } from 'node:os';
 import { join, dirname, delimiter } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { localizarGh, consultarPrGh, consultarPrRest, validarComandoMerge, conferirMerge, acharMerges, REPO_OFICIAL } from './guarda-merge-lib.mjs';
+import { localizarGh, consultarPrRest, validarComandoMerge, conferirMerge, acharMerges, REPO_OFICIAL } from './guarda-merge-lib.mjs';
+import { HEAD, GH_FALSO, R, respostasDoPr } from './fixtures/gh-merge.mjs';
 
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const RAIZ_REAL = join(AQUI, '..', '..');
-const HEAD = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678';
 const GH = ['gh', 'pr', 'merge'].join(' '); // por extenso só na hora (o próprio guardião lê os comandos desta sessão)
 const MERGE = `${GH} 36 -R ${REPO_OFICIAL} --squash --match-head-commit ${HEAD}`;
 
@@ -40,20 +40,19 @@ test('v6 gh: localizarGh — PATH primeiro; no Windows, %ProgramFiles% e %LOCALA
   assert.equal(localizarGh({ env: { PATH: '/usr/bin', ProgramFiles: '/pf' }, plataforma: 'linux', existe: so('/pf/GitHub CLI/gh.exe') }), null);
 });
 
-test('v6 gh: sem gh = falha fechada nas duas consultas (gh pr view e gh api)', () => {
+test('v6 gh: sem gh = falha fechada na consulta REST', () => {
   const env = { PATH: '/nao/existe' };
-  const v = consultarPrGh(36, { env, plataforma: 'linux' });
+  const v = consultarPrRest(36, { env, plataforma: 'linux' });
   assert.equal(v.ok, false);
   assert.match(v.erro, /gh não encontrado \(PATH; no Windows também %ProgramFiles%\\GitHub CLI\\gh\.exe e %LOCALAPPDATA%\\Programs\\GitHub CLI\\gh\.exe\)/);
-  assert.match(consultarPrRest(36, { env, plataforma: 'linux' }).erro, /gh não encontrado/);
-  const r = conferirMerge({ comando: MERGE, agente: 'gerente-projetos', origem: 'sessão local (agent_type)', consultarPr: (pr) => consultarPrGh(pr, { env, plataforma: 'linux' }) });
+  const r = conferirMerge({ comando: MERGE, agente: 'gerente-projetos', origem: 'sessão local (agent_type)', consultarPr: (pr) => consultarPrRest(pr, { env, plataforma: 'linux' }) });
   assert.equal(r.ok, false);
   assert.match(r.mensagem, /não deu para conferir o PR #36 no GitHub \(gh não encontrado/);
 });
 
 test('v6 gh: --subject (título do squash) aceito em todas as formas; o resto das regras do v5 continua', () => {
   const G = { agente: 'gerente-projetos', origem: 'sessão local (agent_type)' };
-  const consulta = { ok: true, headRefOid: HEAD, arquivos: ['modules/x.ts'], total: 1 };
+  const consulta = { ok: true, estado: 'open', ciPr: { verde: true }, ciMain: { verde: true }, headRefOid: HEAD, arquivos: ['modules/x.ts'], total: 1 };
   for (const extra of [
     '--subject "T-0048: Conector 1.2.1 — correções da revisão final da T-0023 (#36)"',
     '--subject="T-0048: x (#36)"',
@@ -96,16 +95,12 @@ function pastaComGit() {
   if (real) symlinkSync(real, join(pasta, 'git'));
   return pasta;
 }
-/** gh falso (gh pr view do v5): script node atrás de um "gh" executável. */
+/** gh falso (API REST): script node atrás de um "gh" executável. */
 function ghFalso() {
   const pasta = mkdtempSync(join(tmpdir(), 'guarda-gh-falso-'));
   temporarios.push(pasta);
-  writeFileSync(join(pasta, 'gh.mjs'), `import { appendFileSync } from 'node:fs';
-const args = process.argv.slice(2);
-appendFileSync(${JSON.stringify(join(pasta, 'chamadas.log'))}, args.join(' ') + '\\n');
-if (args[0] !== 'pr' || args[1] !== 'view') process.exit(1);
-process.stdout.write(JSON.stringify({ headRefOid: ${JSON.stringify(HEAD)}, changedFiles: 1, files: [{ path: 'modules/core/x.ts' }] }));
-`);
+  writeFileSync(join(pasta, 'gh.mjs'), GH_FALSO);
+  writeFileSync(join(pasta, 'api.json'), JSON.stringify(respostasDoPr({ pr: 36 })));
   writeFileSync(join(pasta, 'gh'), `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(join(pasta, 'gh.mjs'))} "$@"\n`);
   chmodSync(join(pasta, 'gh'), 0o755);
   return { pasta, log: join(pasta, 'chamadas.log') };
@@ -127,8 +122,8 @@ function criarRepo() {
   git(dir, 'commit', '-q', '-m', 'inicial\n\nAgente: gerente-projetos');
   return dir;
 }
-function hook(dir, comando, PATH) {
-  const env = { ...process.env, PATH, MACUXI_GUARDA: '' };
+function hook(dir, comando, PATH, ambienteGh = {}) {
+  const env = { ...process.env, PATH, MACUXI_GUARDA: '', ...ambienteGh };
   for (const k of ['MACUXI_AGENTE', 'CLAUDE_CODE_REMOTE', 'MACUXI_GH_SIMULADO']) delete env[k];
   const r = spawnSync(process.execPath, [join(dir, '.claude', 'hooks', 'guarda-bash.mjs')], {
     cwd: dir, encoding: 'utf8', env,
@@ -145,7 +140,12 @@ test('hook v6 gh: gh fora do PATH = bloqueado (falha fechada); gh achado no PATH
   assert.equal(sem.codigo, 2);
   assert.match(sem.erro, /não deu para conferir o PR #36 no GitHub \(gh não encontrado \(PATH/);
   const gh = ghFalso();
-  const com = hook(dir, comando, `${gh.pasta}${delimiter}${soGit}`);
+  const com = hook(dir, comando, `${gh.pasta}${delimiter}${soGit}`, { GH_SIMULADO_API: join(gh.pasta, 'api.json'), GH_SIMULADO_LOG: gh.log });
   assert.equal(com.codigo, 0, com.erro);
-  assert.deepEqual(readFileSync(gh.log, 'utf8').trim().split('\n'), [`pr view 36 -R ${REPO_OFICIAL} --json files,headRefOid,changedFiles`]);
+  assert.deepEqual(readFileSync(gh.log, 'utf8').trim().split('\n'), [
+    `api ${R}/pulls/36`,
+    `api ${R}/pulls/36/files?per_page=100&page=1`,
+    `api ${R}/commits/${HEAD}/check-runs?per_page=100`,
+    `api ${R}/commits/main/check-runs?per_page=100`,
+  ]);
 });
