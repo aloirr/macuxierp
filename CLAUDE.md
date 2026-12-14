@@ -76,6 +76,12 @@ Toda tarefa roda numa sessão da nuvem, num branch `nuvem/*`, `alexandre/*` ou `
 6. Decisão nova com a versão em fechamento vai ao Alexandre, com o impacto em minutos e as opções "entra nesta" ou "vai para a seguinte".
 7. Revisão do engenheiro sem 🔴; validação do `design-de-marca` em mudança de cor ou layout; `node scripts/coord.mjs verificar` sem violações; quadro e docs atualizados.
 
+## Tudo Local Antes do GitHub · 13/12/2026
+
+Regra fixa do Alexandre para todos os agentes, inclusive Claude, Codex e Google. As revisões cabem a agentes distintos do autor, mesmo quando o projeto não tiver um perfil com o nome da função.
+
+> Tudo Local Antes do GitHub: desenvolver, rodar banco local (Postgres sem Docker), testes, lint, typecheck, build, coord.mjs verificar, revisões independentes (revisor-codigo, corretor-redundancias e, quando houver tela/PDF/e-mail, designer-ux e design-de-marca) e todas as correções 100% localmente antes de abrir PR. Consolidar tudo do mesmo dono na rodada em 1 único PR limpo e subir ao GitHub somente no final (1 commit/push final por PR já revisado e verde localmente), exclusivamente para o CI final obrigatório (ci-ok/conferir), Guardiões, merge e deploy sob as autorizações vigentes. Não usar o GitHub Actions como ambiente de tentativa e erro.
+
 ## Regra fixa de integração contínua · 13/12/2026
 
 Alexandre definiu este padrão para os projetos atuais e novos do ecossistema Macuxi e BAP.
