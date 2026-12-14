@@ -249,6 +249,8 @@ GRANT SELECT ON TABLE cadastros.uf TO macuxierp_worker;
 GRANT INSERT, SELECT, UPDATE ON TABLE cadastros.vendedor TO macuxierp_app;
 GRANT SELECT ON TABLE cadastros.vendedor TO macuxierp_leitura;
 GRANT INSERT, SELECT, UPDATE ON TABLE cadastros.vendedor TO macuxierp_worker;
+GRANT SELECT ON TABLE cadastros.vendedor_identidade_rest TO macuxierp_app;
+GRANT SELECT ON TABLE cadastros.vendedor_identidade_rest TO macuxierp_leitura;
 GRANT INSERT, SELECT, UPDATE ON TABLE core.ambiente_fiscal TO macuxierp_app;
 GRANT SELECT ON TABLE core.ambiente_fiscal TO macuxierp_leitura;
 GRANT SELECT ON TABLE core.ambiente_fiscal TO macuxierp_worker;
@@ -444,7 +446,7 @@ GRANT UPDATE (cursor_alterado_em, cursor_external_id, ultimo_lote_id) ON TABLE c
 GRANT UPDATE (confirmacao_token_hash, confirmacao_expira_em, confirmado_em, inativacao_resumo) ON TABLE cadastros.entrada_lote TO macuxierp_app;
 GRANT UPDATE (corpo, com_erro, estado, contagens, erros, erro_codigo, cursor_alterado_em, cursor_external_id, processado_em, concluido_em, confirmacao_token_hash, confirmacao_expira_em, confirmado_em, inativacao_resumo, inativadas) ON TABLE cadastros.entrada_lote TO macuxierp_worker;
 GRANT UPDATE (ultimo_sinal_em, versao_conector, parado_por_versao, ip_origem) ON TABLE cadastros.entrada_sinal TO macuxierp_app;
-GRANT UPDATE (quantidade, deleted_at) ON TABLE cadastros.estoque_saldo TO macuxierp_worker;
+GRANT UPDATE (quantidade, deleted_at, external_id) ON TABLE cadastros.estoque_saldo TO macuxierp_worker;
 GRANT SELECT (id, tenant_id, filial_id, titular, cnpj, valido_de, valido_ate, impressao_digital, chave_versao, ativo, substituido_em, created_at, updated_at, deleted_at, external_id, origem) ON TABLE core.certificado TO macuxierp_app;
 GRANT UPDATE (ativo, substituido_em, deleted_at) ON TABLE core.certificado TO macuxierp_app;
 GRANT UPDATE (ativo, substituido_em) ON TABLE core.certificado TO macuxierp_worker;

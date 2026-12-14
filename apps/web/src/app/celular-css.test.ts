@@ -5,8 +5,9 @@ import { describe, expect, it } from 'vitest';
 const css = readFileSync(join(__dirname, 'globals.css'), 'utf8');
 
 describe('T-0160: celular (globals.css, regra única)', () => {
-  it('filtros em largura cheia no celular (24 colunas: 1 / -1, nunca span 12)', () => {
-    expect(css).toMatch(/@media \(max-width: 640px\) \{ \.filtros \.campo, \.filtros \.campo\[class\*='filtro-col-'\], \.filtros-limpar \{ grid-column: 1 \/ -1; \} \}/);
+  it('filtros responsivos no celular (2 colunas entre 480 e 640 px, busca e <= 479 px em largura cheia 1 / -1)', () => {
+    expect(css).toMatch(/@media \(min-width: 480px\) and \(max-width: 640px\) \{\s*\.filtros \.campo, \.filtros \.campo\[class\*='filtro-col-'\] \{ grid-column: span 12; \}\s*\.filtros \.campo:has\(input\[type='search'\]\), \.filtros-limpar \{ grid-column: 1 \/ -1; \}\s*\}/);
+    expect(css).toMatch(/@media \(max-width: 479px\) \{ \.filtros \.campo, \.filtros \.campo\[class\*='filtro-col-'\], \.filtros-limpar \{ grid-column: 1 \/ -1; \} \}/);
   });
   it('1ª coluna fixa à esquerda e, onde houver, a coluna Código fixa logo depois dela', () => {
     expect(css).toMatch(/\.cartao-tabela > \.tabela-rolavel th:first-child, \.cartao-tabela > \.tabela-rolavel td:first-child \{ position: sticky; left: 0;/);

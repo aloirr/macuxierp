@@ -31,10 +31,11 @@
 //        gerente-projetos na sessão principal (subagente nunca; identidade por MACUXI_AGENTE ou
 //        agent_type local), só `gh pr merge N -R aloirr/macuxierp --squash --match-head-commit <sha>`
 //        (+ --body/--subject), sem --admin/--auto/--merge/--rebase, sem prefixo nem $VAR; o hook
-//        consulta `gh pr view N --json files,headRefOid,changedFiles` e exige head = SHA e, em PR
-//        com caminho de governança, o recado do Alexandre "autorizo o merge do PR #N no commit <sha>"
-//        em .coord/recados/gerente-projetos. gh sem resposta = bloqueado (falha fechada). Merge
-//        escondido (bash -c, eval, xargs, node -e, gh api, alias) também é bloqueado.
+//        consulta PR, arquivos e check-runs do head e do main pela API REST e exige PR aberto,
+//        head = SHA, CI verde e, em PR com caminho de governança, o recado do Alexandre
+//        "autorizo o merge do PR #N no commit <sha>" em .coord/recados/gerente-projetos. gh sem
+//        resposta = bloqueado (falha fechada). Merge escondido (bash -c, eval, xargs, node -e,
+//        gh api, alias) também é bloqueado.
 //      · recado falso: agente não envia recado em nome de outro (coord.mjs enviar --de alheio,
 //        "de: alexandre" no comando, script que escreve recado de alexandre).
 //    Mensagens e casos: .claude/hooks/guarda-merge-lib.mjs e guarda-merge.test.mjs.
@@ -69,7 +70,7 @@ import {
   lerJson, gravarJson, apagarArquivo, limparAntigos,
 } from './guarda-bash-lib.mjs';
 import {
-  conferirMerge, conferirGhApi, consultarPrGh, lerRecadosDoGerente, motivosRecadoFalso, mensagemRecadoFalso,
+  conferirMerge, conferirGhApi, consultarPrRest, lerRecadosDoGerente, motivosRecadoFalso, mensagemRecadoFalso,
   motivosIndiceDeRecados, mensagemIndiceDeRecados, vigiarRecados,
 } from './guarda-merge-lib.mjs';
 import { analisarBash, commonDirDe, criarRepoDe, lerMarcas, gravarMarcas } from './guarda-graphify-lib.mjs';
@@ -114,7 +115,7 @@ const evento = entrada.hook_event_name || 'PreToolUse';
 if (evento === 'PreToolUse') {
   const m = conferirMerge({
     comando, agente, origem, subagente: Boolean(String(entrada.agent_id || '').trim()),
-    consultarPr: (pr) => consultarPrGh(pr), lerRecados: () => lerRecadosDoGerente(RAIZ),
+    consultarPr: consultarPrRest, lerRecados: () => lerRecadosDoGerente(RAIZ),
   });
   if (!m.ok) {
     process.stderr.write(m.mensagem + '\n');

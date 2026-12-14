@@ -13,18 +13,18 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { podeAlterar, globParaRegex, remetenteDoConteudo, classificarMudancas } from '../../scripts/coord-lib.mjs';
 import {
   acharMerges, validarComandoMerge, motivoIdentidade, autorizacoesDoAlexandre, decidirMerge, conferirMerge,
-  consultarPrGh, motivosRecadoFalso, shaCompativel, mencionaMerge, REPO_OFICIAL,
+  consultarPrRest, motivosRecadoFalso, shaCompativel, mencionaMerge, REPO_OFICIAL,
 } from './guarda-merge-lib.mjs';
+import { HEAD, GH_FALSO, R, respostasDoPr } from './fixtures/gh-merge.mjs';
 
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const RAIZ_REAL = join(AQUI, '..', '..');
 
-const HEAD = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678';
 const OUTRO = 'ffffeeeeddddccccbbbbaaaa9999888877776666';
 const OK = `gh pr merge 31 -R ${REPO_OFICIAL} --squash --match-head-commit ${HEAD} --body "Agente: modulo-core"`;
 const GERENTE = { agente: 'gerente-projetos', origem: 'sessão local (agent_type)', subagente: false };
-const SEM_GOV = { ok: true, headRefOid: HEAD, arquivos: ['modules/core/domain/x.ts', 'docs/produto/07.md'], total: 2 };
-const COM_GOV = { ok: true, headRefOid: HEAD, arquivos: ['modules/core/domain/x.ts', '.claude/hooks/guarda-bash.mjs', 'scripts/coord.mjs'], total: 3 };
+const SEM_GOV = { ok: true, estado: 'open', mesclado: false, ciPr: { verde: true }, ciMain: { verde: true }, headRefOid: HEAD, arquivos: ['modules/core/domain/x.ts', 'docs/produto/07.md'], total: 2 };
+const COM_GOV = { ...SEM_GOV, arquivos: ['modules/core/domain/x.ts', '.claude/hooks/guarda-bash.mjs', 'scripts/coord.mjs'], total: 3 };
 
 const recado = (id, corpo, de = 'alexandre') => ({ nome: `${id}.md`, texto: `---\nid: ${id}\nde: ${de}\npara: [gerente-projetos]\ntipo: aviso\n---\n# Autorização\n\n${corpo}\n` });
 const AUTORIZA = recado('R-20261101-230000-alexandre', `Conferi. Autorizo o merge do PR #31 no commit ${HEAD}.`);
@@ -194,6 +194,21 @@ test('v5: decisão — sem governança passa com head = --match-head-commit; com
     assert.equal(conferir(OK, { consulta: { ...SEM_GOV, arquivos: [f], total: 1 } }).ok, false, f);
 });
 
+test('Bash exige PR aberto e CI verde no head e no main', () => {
+  for (const [dados, motivo] of [
+    [{ estado: 'closed' }, /não está aberto \(estado: closed\)/],
+    [{ mesclado: true, estado: 'closed' }, /não está aberto \(estado: já mesclado\)/],
+    [{ ciPr: { verde: false, detalhe: 'ainda rodando' } }, /CI do PR #31 .*ainda rodando/],
+    [{ ciMain: { verde: false, detalhe: 'vermelho' } }, /CI do main não está verde: vermelho/],
+    [{ ciPr: undefined }, /CI do PR #31 .*sem resposta/],
+    [{ ciMain: undefined }, /CI do main não está verde: sem resposta/],
+  ]) {
+    const resultado = conferir(OK, { consulta: { ...SEM_GOV, ...dados } });
+    assert.equal(resultado.ok, false);
+    assert.match(resultado.mensagem, motivo);
+  }
+});
+
 test('v5: falha fechada — gh fora do ar, resposta sem head ou lista de arquivos incompleta bloqueiam', () => {
   const fora = conferir(OK, { consulta: { ok: false, erro: 'gh falhou: error connecting to api.github.com' } });
   assert.equal(fora.ok, false);
@@ -264,23 +279,6 @@ function escrever(dir, rel, conteudo = `${rel}\n`) {
   writeFileSync(join(dir, rel), conteudo);
 }
 
-/** gh simulado: confere os argumentos e responde pelo PR (arquivo JSON), ou falha/lixo, conforme GH_SIMULADO_MODO. */
-const GH_FALSO = `import { readFileSync, appendFileSync } from 'node:fs';
-const args = process.argv.slice(2);
-if (process.env.GH_SIMULADO_LOG) appendFileSync(process.env.GH_SIMULADO_LOG, args.join(' ') + '\\n');
-const modo = process.env.GH_SIMULADO_MODO || 'ok';
-if (modo === 'fora') { process.stderr.write('error connecting to api.github.com\\n'); process.exit(1); }
-if (modo === 'lixo') { process.stdout.write('<html>erro</html>'); process.exit(0); }
-if (modo === 'lento') { setTimeout(() => {}, 60000); }
-else {
-  const esperado = ['pr', 'view', args[2], '-R', 'aloirr/macuxierp', '--json', 'files,headRefOid,changedFiles'];
-  if (JSON.stringify(args) !== JSON.stringify(esperado)) { process.stderr.write('argumentos inesperados: ' + args.join(' ') + '\\n'); process.exit(1); }
-  const prs = JSON.parse(readFileSync(process.env.GH_SIMULADO_PRS, 'utf8'));
-  if (!prs[args[2]]) { process.stderr.write('GraphQL: Could not resolve to a PullRequest\\n'); process.exit(1); }
-  process.stdout.write(JSON.stringify(prs[args[2]]));
-}
-`;
-
 const DONOS = {
   versao: 1,
   regras: [
@@ -292,7 +290,6 @@ const DONOS = {
   ],
   somente_leitura: [],
 };
-const arquivosDoPr = (lista) => ({ headRefOid: HEAD, changedFiles: lista.length, files: lista.map((path) => ({ path, additions: 1, deletions: 0 })) });
 
 function criarRepo() {
   const dir = mkdtempSync(join(tmpdir(), 'guarda-merge-'));
@@ -315,8 +312,8 @@ function criarRepo() {
   temporarios.push(fora);
   writeFileSync(join(fora, 'gh.mjs'), GH_FALSO);
   writeFileSync(join(fora, 'prs.json'), JSON.stringify({
-    31: arquivosDoPr(['modules/core/domain/x.ts']),
-    32: arquivosDoPr(['modules/core/domain/x.ts', '.claude/hooks/guarda-bash.mjs', '.github/workflows/ci.yml']),
+    ...respostasDoPr({ pr: 31 }),
+    ...respostasDoPr({ pr: 32, arquivos: ['modules/core/domain/x.ts', '.claude/hooks/guarda-bash.mjs', '.github/workflows/ci.yml'] }),
   }));
   return { dir, gh: join(fora, 'gh.mjs'), prs: join(fora, 'prs.json'), log: join(fora, 'chamadas.log') };
 }
@@ -330,7 +327,7 @@ function rodarHook(repo, hook, { comando, arquivo, conteudo = 'x', entrada = { a
     : { session_id: 's-merge', hook_event_name: 'PreToolUse', tool_name: 'Write', tool_input: { file_path: join(repo.dir, arquivo), content: conteudo }, cwd: repo.dir, ...entrada };
   const r = spawnSync(process.execPath, [join(repo.dir, '.claude', 'hooks', hook)], {
     cwd: repo.dir, input: JSON.stringify(json), encoding: 'utf8',
-    env: { ...base, MACUXI_GUARDA: '', MACUXI_GH_SIMULADO: repo.gh, GH_SIMULADO_PRS: repo.prs, GH_SIMULADO_LOG: repo.log, GH_SIMULADO_MODO: modo, ...env },
+    env: { ...base, MACUXI_GUARDA: '', MACUXI_GH_SIMULADO: repo.gh, GH_SIMULADO_API: repo.prs, GH_SIMULADO_LOG: repo.log, GH_SIMULADO_MODO: modo, ...env },
   });
   return { codigo: r.status, erro: r.stderr };
 }
@@ -339,14 +336,19 @@ const editar = (repo, arquivo, conteudo, o = {}) => rodarHook(repo, 'guarda-dono
 const chamadasGh = (repo) => (existsSync(repo.log) ? readFileSync(repo.log, 'utf8').trim().split('\n').filter(Boolean) : []);
 const merge = (pr, sha = HEAD) => `gh pr merge ${pr} -R aloirr/macuxierp --squash --match-head-commit ${sha} --body "Agente: alexandre"`;
 
-test('hook v5: gerente (sessão local) faz o merge de PR sem governança; consulta o gh uma vez', () => {
+test('hook v5: gerente (sessão local) faz o merge de PR sem governança; consulta PR, arquivos e CI', () => {
   const repo = criarRepo();
   const r = bash(repo, merge(31));
   assert.equal(r.codigo, 0, r.erro);
-  assert.deepEqual(chamadasGh(repo), ['pr view 31 -R aloirr/macuxierp --json files,headRefOid,changedFiles']);
+  assert.deepEqual(chamadasGh(repo), [
+    `api ${R}/pulls/31`,
+    `api ${R}/pulls/31/files?per_page=100&page=1`,
+    `api ${R}/commits/${HEAD}/check-runs?per_page=100`,
+    `api ${R}/commits/main/check-runs?per_page=100`,
+  ]);
   assert.equal(bash(repo, merge(31), { entrada: {}, env: { MACUXI_AGENTE: 'gerente-projetos' } }).codigo, 0, 'MACUXI_AGENTE=gerente-projetos');
   assert.equal(bash(repo, 'git status && ls').codigo, 0);
-  assert.equal(chamadasGh(repo).length, 2, 'comando sem merge não chama o gh');
+  assert.equal(chamadasGh(repo).length, 8, 'comando sem merge não chama o gh');
 });
 
 test('hook v5: subagente, outro agente, alexandre, sessão manual e gerente "por omissão" na nuvem são bloqueados', () => {
@@ -480,14 +482,14 @@ test('hook v5: gh fora do ar, sem resposta ou com resposta inválida → bloquea
     assert.equal(r.codigo, 2, modo);
     assert.match(r.erro, /não deu para conferir o PR #31 no GitHub .*falha fechada/, modo);
   }
-  assert.match(bash(repo, merge(99)).erro, /Could not resolve to a PullRequest/, 'PR inexistente');
+  assert.match(bash(repo, merge(99)).erro, /HTTP 404: Not Found/, 'PR inexistente');
   // gh ausente (sem simulado e PATH vazio)
   const nada = join(repo.dir, 'nada');
   const semGh = bash(repo, merge(31), { env: { MACUXI_GH_SIMULADO: '', PATH: nada, ...(process.platform === 'win32' ? { Path: nada } : {}) } });
   assert.equal(semGh.codigo, 2);
   assert.match(semGh.erro, /gh não encontrado|gh falhou/);
-  // gh que não responde: consultarPrGh com timeout curto
-  const lento = consultarPrGh(31, { env: { ...process.env, MACUXI_GH_SIMULADO: repo.gh, GH_SIMULADO_MODO: 'lento' }, timeout: 300 });
+  // gh que não responde: consultarPrRest com timeout curto
+  const lento = consultarPrRest(31, { env: { ...process.env, MACUXI_GH_SIMULADO: repo.gh, GH_SIMULADO_MODO: 'lento' }, timeout: 300 });
   assert.deepEqual(lento, { ok: false, erro: 'gh não respondeu em 0 s' });
 });
 
