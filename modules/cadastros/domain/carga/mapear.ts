@@ -1,11 +1,12 @@
 import {
-  celulaBooleana, celulaCentavos, celulaData, celulaDecimal, celulaInteiro, celulaLista, limparCodigoFiscal, normalizarDocumento, type CelulaConvertida,
+  LIMITES_REFERENCIA, celulaBooleana, celulaCentavos, celulaData, celulaDecimal, celulaInteiro, celulaLista, excedeAplicacaoCatalogo, limparCodigoFiscal, normalizarDocumento, type CelulaConvertida,
 } from '@macuxierp/platform-sdk';
 import {
   LinhaCliente, LinhaCondicaoPagamento, LinhaEstoque, LinhaFilial, LinhaPreco,
-  LinhaCatalogoNo, LinhaProduto, LinhaProdutoUnidade, LinhaVendedor, TipoEndereco, type EntidadeCarga, type LinhasCarga,
+  LinhaCatalogoNo, LinhaProduto, LinhaProdutoUnidade, LinhaVendedor, TipoEndereco, type EntidadeCarga, type LinhasCarga, type ReferenciaProduto,
 } from '../../contracts';
 import { MAX_DIAS, type FilialDados, type RegimePisCofins } from '../../contracts';
+import { LIMITE_MARCA_CODIGO, LIMITES_CATALOGO } from '../catalogo';
 import { MOTIVO_PRAZO_MEDIO } from '../condicao';
 import { tipoPessoaDoDocumento, validarDocumentoCliente } from '../documento';
 import { sugerirIndIeDest, validarIe, validarIndIeDest, type IndIeDest } from '../ie';
@@ -15,7 +16,7 @@ import { validarMunicipio } from '../municipio';
 import { validarVigenciaTabela } from '../preco';
 import { LIMITES_SEQ_ENDERECO, derivarExternalIdEndereco } from './cliente-grupo';
 import { erroDeViolacao, erroLinha, errosDeZod, type ErroLinha } from './erros';
-import { LIMITES, PADRAO_UF } from './layout';
+import { COLUNAS_REFERENCIAS, LIMITES, PADRAO_UF } from './layout';
 import { resolverMunicipio, type MunicipioOficial } from './municipio-por-nome';
 
 /** Linha já lida pelo leitor CSV: cabeçalho em minúsculas → texto aparado (vazio = célula vazia). */
@@ -26,15 +27,15 @@ export interface ContextoMapeamento {
   municipiosDaUf(uf: string): readonly MunicipioOficial[];
 }
 
-/** T-0146: `referencia_N` (código), `marca_referencia_N` (nome) e `marca_referencia_codigo_N` (external_id da marca), N de 1 a 3; sem código, nada. */
-function referenciasDoRegistro(l: Leitor): { codigo: string; marca_nome?: string; marca_external_id?: string }[] | undefined {
-  const refs: { codigo: string; marca_nome?: string; marca_external_id?: string }[] = [];
-  for (const n of [1, 2, 3]) {
-    const codigo = l.cel(`referencia_${n}`);
+/** RN-CAD-19: lê inclusive posições após lacunas. Marcas ausentes voltam como null do banco (D5, reenvio idempotente). */
+function referenciasDoRegistro(l: Leitor): ReferenciaProduto[] | undefined {
+  const refs: ReferenciaProduto[] = [];
+  for (const coluna of COLUNAS_REFERENCIAS) {
+    const codigo = l.texto(coluna.codigo, LIMITES_REFERENCIA.codigo);
     if (codigo === undefined) continue;
-    const marca_nome = l.cel(`marca_referencia_${n}`);
-    const marca_external_id = l.cel(`marca_referencia_codigo_${n}`);
-    refs.push({ codigo, ...(marca_nome === undefined ? {} : { marca_nome }), ...(marca_external_id === undefined ? {} : { marca_external_id }) });
+    const marca_nome = l.texto(coluna.marca, LIMITES_REFERENCIA.marcaNome) ?? null;
+    const marca_external_id = l.id(coluna.marca_codigo) ?? null;
+    refs.push({ marca_external_id, marca_nome, codigo });
   }
   return refs.length > 0 ? refs : undefined;
 }
@@ -259,6 +260,11 @@ const MAPEADORES: { [E in EntidadeCarga]: (l: Leitor, ctx: ContextoMapeamento) =
     const ncm = ncmCel === undefined ? undefined : limparCodigoFiscal(ncmCel);
     const cestCel = l.cel('cest');
     const cest = cestCel === undefined ? undefined : limparCodigoFiscal(cestCel);
+    // RN-CAD-19: a aplicação conta pontos de código, como length(text) no PostgreSQL.
+    const aplicacao = l.cel('aplicacao');
+    if (aplicacao !== undefined && excedeAplicacaoCatalogo(aplicacao, LIMITES_CATALOGO.aplicacao)) {
+      l.erro('aplicacao', 'CARGA_TAMANHO', `Texto acima de ${LIMITES_CATALOGO.aplicacao} caracteres`);
+    }
     return fechar<'produto'>(l, LinhaProduto, {
       external_id: l.id('external_id'),
       ativo: l.ativo(),
@@ -274,8 +280,8 @@ const MAPEADORES: { [E in EntidadeCarga]: (l: Leitor, ctx: ContextoMapeamento) =
         origem: l.cel('origem'),
         grupo_tributacao: l.texto('grupo_tributacao', LIMITES.grupo30),
         producao_propria: l.conv('producao_propria', celulaBooleana),
-        marca_codigo: l.texto('marca_codigo', 200),
-        aplicacao: l.texto('aplicacao', 20_000),
+        marca_codigo: l.texto('marca_codigo', LIMITE_MARCA_CODIGO),
+        aplicacao,
         referencias: referenciasDoRegistro(l),
       }),
       refs: limparDados({ catalogo_no: l.id('catalogo_no_external_id') }),

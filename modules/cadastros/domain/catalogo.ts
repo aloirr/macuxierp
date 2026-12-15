@@ -5,14 +5,14 @@
  *   segmento mesmo quando outro produto possui subnós abaixo daquele segmento; no fluxo legado (`catalogo_no_external_id`), segue folha.
  * - RN-CAD-19: aplicação, referências, código e marca dentro de `LIMITES_CATALOGO` e `LIMITES_REFERENCIA`. Na API recusa (422); na entrada corta com aviso.
  * - RN-CAD-20: oferece junto até `LIMITES_CATALOGO.ofereceJunto`, sem o próprio produto e sem repetido. Na API recusa; na entrada corta com aviso.
- * O teto do "oferece junto" é regra deste módulo (não vem do SDK).
+ * O SDK distingue o teto de "oferece junto" do ERP (3) e o do Hub (5).
  */
-import { LIMITES_REFERENCIA, limitarCatalogoDoProduto, type AvisoCatalogoProduto, type LimitesCatalogo } from '@macuxierp/platform-sdk';
+import { LIMITES_CATALOGO_ERP, LIMITES_REFERENCIA, excedeAplicacaoCatalogo, limitarCatalogoDoProduto, type AvisoCatalogoProduto } from '@macuxierp/platform-sdk';
 import { NIVEL_MAXIMO_CATALOGO } from '../contracts';
 import { violacao, type Violacao } from './violacao';
 
 /** Tetos de negócio do ERP (RN-CAD-19 e RN-CAD-20). */
-export const LIMITES_CATALOGO: LimitesCatalogo = Object.freeze({ aplicacao: 2000, referencias: 3, ofereceJunto: 3 });
+export const LIMITES_CATALOGO = LIMITES_CATALOGO_ERP;
 export const LIMITE_MARCA_CODIGO = 30;
 export const LIMITE_SEGMENTO_ARVORE_CATALOGO = 120;
 export const LIMITE_CODIGO_NO_CATALOGO = 60;
@@ -190,7 +190,7 @@ export function validarCatalogoDoProduto(d: CatalogoDoProdutoDados): Violacao[] 
   if (typeof d.marca_codigo === 'string' && d.marca_codigo.length > LIMITE_MARCA_CODIGO) {
     v.push(violacao('RN-CAD-19', 'marca_codigo', `O código da marca tem até ${LIMITE_MARCA_CODIGO} caracteres.`));
   }
-  if (typeof d.aplicacao === 'string' && d.aplicacao.length > LIMITES_CATALOGO.aplicacao) {
+  if (typeof d.aplicacao === 'string' && excedeAplicacaoCatalogo(d.aplicacao, LIMITES_CATALOGO.aplicacao)) {
     v.push(violacao('RN-CAD-19', 'aplicacao', `A aplicação tem até ${LIMITES_CATALOGO.aplicacao} caracteres.`));
   }
   const refs = d.referencias ?? [];

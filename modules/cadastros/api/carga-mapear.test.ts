@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { lerCsv } from '@macuxierp/platform-sdk';
 import { describe, expect, it } from 'vitest';
 import type { EntidadeCarga } from '../contracts';
-import { LAYOUT, nomeArquivoCarga, mapearLinha, prepararCriacao, prepararEnderecoNovo, validarFiscalLinhaProduto, type ContextoMapeamento, type Registro } from '../domain';
+import { LAYOUT, colunasDoModelo, nomeArquivoCarga, mapearLinha, prepararCriacao, prepararEnderecoNovo, validarFiscalLinhaProduto, type ContextoMapeamento, type Registro } from '../domain';
+import { lerCsvDoLayout } from './carga-reativar';
 
 const pasta = join(dirname(fileURLToPath(import.meta.url)), '..', 'domain', 'carga', '__fixtures__');
 /** A fixture é lida pelo `lerCsv` do SDK, como a API lê o arquivo do cliente. */
@@ -25,6 +26,32 @@ const mapear = <E extends EntidadeCarga>(e: E, extra: Record<string, string>, ba
   mapearLinha(e, { ...fixture(e)[base]!, ...extra }, 2, ctx);
 
 describe('mapeamento da fixture (os 8 arquivos)', () => {
+  it('RN-CAD-19: o modelo CSV e a carga aceitam 32 referências com marca e aplicação no limite', () => {
+    const aplicacao = 'ç'.repeat(19_999) + '😀';
+    const colunas = colunasDoModelo('produto');
+    const dados: Record<string, string> = { external_id: 'PCSV', sku: 'SKU', nome: 'Produto', unidade: 'UN', aplicacao };
+    const referencias = Array.from({ length: 32 }, (_, i) => {
+      const n = i + 1;
+      dados[`referencia_${n}`] = `00${n}`;
+      dados[`marca_referencia_${n}`] = `Marca ${n}`;
+      dados[`marca_referencia_codigo_${n}`] = `M-${n}`;
+      return { codigo: `00${n}`, marca_nome: `Marca ${n}`, marca_external_id: `M-${n}` };
+    });
+    const csv = [colunas.join(';'), colunas.map((c) => dados[c] ?? '').join(';')].join('\n');
+    const lido = lerCsvDoLayout('produto', csv);
+    expect(lido.ok).toBe(true);
+    if (!lido.ok) return;
+    const r = mapearLinha('produto', lido.linhas[0]!.celulas, 2, ctx);
+    expect(r.ok && r.linha.dados).toMatchObject({ aplicacao, referencias });
+    expect(lerCsvDoLayout('produto', 'external_id;sku;nome;unidade;referencia_33\nP;P;Produto;UN;R33').ok).toBe(false);
+  });
+  it('RN-CAD-19: a carga CSV recusa valores fora dos limites e respeita posições vazias', () => {
+    expect(mapear('produto', { aplicacao: 'a'.repeat(20_001) })).toMatchObject({ ok: false, erros: [{ codigo: 'CARGA_TAMANHO', campo: 'aplicacao' }] });
+    expect(mapear('produto', { aplicacao: 'a'.repeat(19_999) + '😀x' })).toMatchObject({ ok: false, erros: [{ codigo: 'CARGA_TAMANHO', campo: 'aplicacao' }] });
+    expect(mapear('produto', { referencia_32: 'R'.repeat(31) })).toMatchObject({ ok: false, erros: [{ codigo: 'CARGA_TAMANHO', campo: 'referencia_32' }] });
+    expect(mapear('produto', { referencia_32: 'R32', marca_referencia_32: 'M'.repeat(121) })).toMatchObject({ ok: false, erros: [{ codigo: 'CARGA_TAMANHO', campo: 'marca_referencia_32' }] });
+    expect(mapear('produto', { referencia_1: 'R1', referencia_32: 'R32' })).toMatchObject({ ok: true, linha: { dados: { referencias: [{ codigo: 'R1' }, { codigo: 'R32' }] } } });
+  });
   it('todas as linhas da fixture mapeiam sem erro', () => {
     const ordem: EntidadeCarga[] = ['filial', 'vendedor', 'condicao_pagamento', 'produto', 'produto_unidade', 'preco', 'estoque', 'cliente'];
     for (const e of ordem) fixture(e).forEach((r, i) => expect(mapearLinha(e, r, i + 2, ctx), `${e}:${i + 2}`).toMatchObject({ ok: true }));

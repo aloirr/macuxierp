@@ -5,7 +5,7 @@
  * Dinheiro em centavos; quantidade e fator × 10^4 (D11); desconto em pontos-base (10_000 = 100%).
  */
 import {
-  Cnpj, CodigoCest, ConsultaLista, ConsultaPaginada, paginaDe, PreviaZerarPlataformaEntrada, RegimePisCofinsFilial, normalizarDocumento, type Transacao,
+  Cnpj, CodigoCest, ConsultaLista, ConsultaPaginada, LIMITES_PROTECAO_CATALOGO, paginaDe, PreviaZerarPlataformaEntrada, RegimePisCofinsFilial, normalizarDocumento, type Transacao,
 } from '@macuxierp/platform-sdk';
 import { EXTERNAL_ID_MAX, LIMITE_CODIGO_FORMA_PAGAMENTO } from '@macuxierp/platform-sdk/hub-v1';
 import { ResumoUsuario } from '@macuxierp/core/contracts';
@@ -172,7 +172,7 @@ export const NIVEL_MAXIMO_CATALOGO = 8;
  */
 export const ReferenciaProduto = z.object({
   marca_external_id: z.string().trim().min(1).max(EXTERNAL_ID_MAX).nullish(),
-  marca_nome: z.string().trim().max(500).nullish(),
+  marca_nome: z.string().trim().max(500).transform((nome) => nome || null).nullish(),
   codigo: z.string().trim().max(200),
 });
 export type ReferenciaProduto = z.infer<typeof ReferenciaProduto>;
@@ -232,10 +232,10 @@ export const ProdutoDados = z.object({
   desconto_maximo_pct: z.number().min(0).max(100).nullish(),
   /** T-0218: etiquetas comerciais/catálogo do produto (até 10 itens), aditivo e opcional. */
   etiquetas: z.array(z.string().trim().min(1).max(40)).max(10).optional(),
-  /** T-0146, RN-CAD-19: até `LIMITES_CATALOGO.aplicacao` caracteres (a API recusa acima; o Zod só protege). */
-  aplicacao: z.string().trim().min(1).max(20_000).nullish(),
+  /** RN-CAD-19: o domínio conta pontos de código. O teto de proteção do Zod é em unidades UTF-16. */
+  aplicacao: z.string().trim().min(1).max(LIMITES_PROTECAO_CATALOGO.aplicacao).nullish(),
   /** T-0146, RN-CAD-19: até `LIMITES_CATALOGO.referencias` referências cruzadas, na ordem; ausente não altera, `[]` limpa. */
-  referencias: z.array(ReferenciaProduto).max(10).optional(),
+  referencias: z.array(ReferenciaProduto).max(LIMITES_PROTECAO_CATALOGO.referencias).optional(),
   /** T-0146, RN-CAD-20: `external_id` dos produtos sugeridos junto (até `LIMITES_CATALOGO.ofereceJunto`, sem o próprio e sem repetido); ausente não altera, `[]` limpa. */
   oferece_junto: z.array(z.string().trim().min(1).max(EXTERNAL_ID_MAX)).max(20).optional(),
   external_id: IdExterno,

@@ -175,14 +175,22 @@ describe('RN-CAD-18 (ADR 0035): planejarArvoreCatalogo determinística', () => {
 });
 
 describe('RN-CAD-19: aplicação e referências cruzadas', () => {
-  it('RN-CAD-19: a API recusa aplicação acima de 2.000 caracteres', () => {
-    expect(validarCatalogoDoProduto({ aplicacao: 'a'.repeat(2000) })).toEqual([]);
-    expect(validarCatalogoDoProduto({ aplicacao: 'a'.repeat(2001) })).toMatchObject([{ rn: 'RN-CAD-19', campo: 'aplicacao' }]);
+  it('RN-CAD-19: a API recusa aplicação acima de 20.000 caracteres', () => {
+    expect(validarCatalogoDoProduto({ aplicacao: 'a'.repeat(20_000) })).toEqual([]);
+    expect(validarCatalogoDoProduto({ aplicacao: 'a'.repeat(20_001) })).toMatchObject([{ rn: 'RN-CAD-19', campo: 'aplicacao' }]);
   });
-  it('RN-CAD-19: a API recusa mais de 3 referências, código acima de 30 e marca acima de 120', () => {
+  it('RN-CAD-19: a aplicação conta pontos de código como o PostgreSQL, mesmo fora do plano básico', () => {
+    const aplicacao = 'a'.repeat(19_999) + '😀';
+    expect(validarCatalogoDoProduto({ aplicacao })).toEqual([]);
+    expect(validarCatalogoDoProduto({ aplicacao: '😀'.repeat(20_000) })).toEqual([]);
+    expect(validarCatalogoDoProduto({ aplicacao: aplicacao + 'x' })).toMatchObject([{ rn: 'RN-CAD-19', campo: 'aplicacao' }]);
+    expect(validarCatalogoDoProduto({ aplicacao: 'a'.repeat(20_000) + '\u0301' })).toMatchObject([{ rn: 'RN-CAD-19', campo: 'aplicacao' }]);
+  });
+  it('RN-CAD-19: a API recusa mais de 32 referências, código acima de 30 e marca acima de 120', () => {
     const r = (codigo: string, marca_nome?: string) => ({ codigo, marca_nome });
-    expect(validarCatalogoDoProduto({ referencias: [r('A'), r('B'), r('C')] })).toEqual([]);
-    expect(validarCatalogoDoProduto({ referencias: [r('A'), r('B'), r('C'), r('D')] })).toMatchObject([{ rn: 'RN-CAD-19', campo: 'referencias' }]);
+    const referencias = Array.from({ length: 32 }, (_, i) => r(String(i)));
+    expect(validarCatalogoDoProduto({ referencias })).toEqual([]);
+    expect(validarCatalogoDoProduto({ referencias: [...referencias, r('D')] })).toMatchObject([{ rn: 'RN-CAD-19', campo: 'referencias' }]);
     expect(validarCatalogoDoProduto({ referencias: [r('x'.repeat(31))] })).toMatchObject([{ rn: 'RN-CAD-19', campo: 'referencias[0].codigo' }]);
     expect(validarCatalogoDoProduto({ referencias: [r('A', 'm'.repeat(121))] })).toMatchObject([{ rn: 'RN-CAD-19', campo: 'referencias[0].marca_nome' }]);
     expect(validarCatalogoDoProduto({ referencias: [r('  ')] })).toMatchObject([{ rn: 'RN-CAD-19', campo: 'referencias[0].codigo' }]);
@@ -191,13 +199,14 @@ describe('RN-CAD-19: aplicação e referências cruzadas', () => {
     expect(validarCatalogoDoProduto({ marca_codigo: 'm'.repeat(31) })).toMatchObject([{ rn: 'RN-CAD-19', campo: 'marca_codigo' }]);
   });
   it('RN-CAD-19: na entrada, acima do teto corta com aviso e a linha segue', () => {
+    const validas = Array.from({ length: 33 }, (_, i) => ({ codigo: `R${i + 1}` }));
     const r = cortarCatalogoDaEntrada({
-      aplicacao: 'a'.repeat(2500),
-      referencias: [{ codigo: 'A' }, { codigo: 'x'.repeat(31) }, { codigo: 'B' }, { codigo: 'C' }, { codigo: 'D' }],
+      aplicacao: 'a'.repeat(20_001),
+      referencias: [{ codigo: 'x'.repeat(31) }, ...validas],
       oferece_junto: ['1', '2', '3', '4'],
     });
     expect(r.payload.aplicacao).toHaveLength(LIMITES_CATALOGO.aplicacao);
-    expect(r.payload.referencias?.map((x) => x.codigo)).toEqual(['A', 'B', 'C']);
+    expect(r.payload.referencias).toEqual(validas.slice(0, 32));
     expect(r.payload.oferece_junto).toEqual(['1', '2', '3']);
     expect(r.avisos.map((a) => a.codigo).sort()).toEqual(['aplicacao_cortada', 'oferece_junto_cortado', 'referencia_descartada', 'referencias_cortadas']);
   });
