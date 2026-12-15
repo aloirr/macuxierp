@@ -17,7 +17,7 @@ import {
 } from '../contracts';
 import {
   aplicarMovimento, bloqueiosDeInativacao, normalizarUnidade,
-  validarCaixaMaster, validarCondicaoPagamento, aplicarPadroesClienteNovo, validarObrigatoriedade, faixaSeAplica, completarParcelasCartao, completarPrazoMedio, comCoordenadaNormalizada, normalizarCoordenada, validarFilial, validarFiscalProduto, normalizarRegimePisCofins, validarLotePreco, validarUnidadePreco, validarVigenciaTabela,
+  validarCaixaMaster, validarCatalogoDoProduto, validarCondicaoPagamento, aplicarPadroesClienteNovo, validarObrigatoriedade, faixaSeAplica, completarParcelasCartao, completarPrazoMedio, comCoordenadaNormalizada, normalizarCoordenada, validarFilial, validarFiscalProduto, normalizarRegimePisCofins, validarLotePreco, validarUnidadePreco, validarVigenciaTabela,
   violacao, violacaoFracao, type Violacao,
 } from '../domain';
 import { rotaCarga, rotaModeloCarga } from './carga';
@@ -420,17 +420,18 @@ export function criarRotas(deps: Dependencias): RotaModulo[] {
     },
     async validar(r, p, parcial, agora) {
       const fracao = await violacaoUnidadeComSaldo(r, p, parcial);
+      const catalogo = validarCatalogoDoProduto((parcial ?? p) as ProdutoAtualizacao);
       const cm = validarCaixaMaster({
         unidade_comercial: p.unidade_comercial as string,
         caixa_master_unidade: (p.caixa_master_unidade as string | null | undefined) ?? null,
         caixa_master_quantidade: (p.caixa_master_quantidade as number | null | undefined) ?? null,
         caixa_master_ean: (p.caixa_master_ean as string | null | undefined) ?? null,
       });
-      if (parcial && !('ncm' in parcial) && !('cest' in parcial)) return [...fracao, ...cm];
+      if (parcial && !('ncm' in parcial) && !('cest' in parcial)) return [...fracao, ...cm, ...catalogo];
       const ncm = p.ncm as string;
       const cest = (p.cest as string | null) ?? null;
       const data = dataIso(agora);
-      return [...fracao, ...cm, ...validarFiscalProduto({
+      return [...fracao, ...cm, ...catalogo, ...validarFiscalProduto({
         ncm, cest, ncmVigente: await r.oficiais.ncmVigente(ncm, data), ncmExigeCest: await r.oficiais.ncmExigeCest(ncm, data),
         cestVigente: cest === null ? true : await r.oficiais.cestVigente(cest, data),
         cestCombinaComNcm: cest === null ? true : await r.oficiais.cestCombinaComNcm(cest, ncm, data),

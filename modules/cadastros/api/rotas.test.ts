@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { escopoDoPerfil } from '@macuxierp/core/contracts';
 import type { PortaHierarquia } from '@macuxierp/core/contracts';
+import { Produto } from '../contracts';
 import { MOTIVO_PRAZO_MEDIO_FAIXA } from '../domain';
+import { corpoAlterarProduto, valoresDoProduto } from '../web/produtos';
 import { criarPluginCadastros } from './index';
 import { criarAmbiente, semearVendedor, sessaoDe } from './apoio-teste';
 import { CNPJ_A, CNPJ_B, ENDERECO_AM, clienteValido, filialValida, produtoValido } from './fixtures-teste';
@@ -432,6 +434,30 @@ describe('carteira do vendedor (D7)', () => {
 });
 
 describe('produtos (RF-CAD-04, RN-CAD-04)', () => {
+  it('RN-CAD-19: o BKO preserva a lista e a aplicação ao editar e recusa excesso sem gravar', async () => {
+    const t = montar();
+    t.repos.oficiais.ncms.add('22021000');
+    const referencias = Array.from({ length: 32 }, (_, i) => ({ codigo: `00${i}`, marca_nome: `Marca ${i}` }));
+    const aplicacao = 'á'.repeat(19_999) + '😀';
+    const criado = await t.chamar('POST', '/produtos', { sessao: adm, corpo: produtoValido({ referencias, aplicacao }) });
+    expect(criado.status).toBe(201);
+    const original = Produto.parse(criado.corpo);
+    const corpo = corpoAlterarProduto({ ...valoresDoProduto(original), descricao: 'Descrição alterada' }, original, adm.perfil);
+    expect(corpo).toMatchObject({ descricao: 'Descrição alterada' });
+    expect(corpo).not.toHaveProperty('referencias');
+    expect(corpo).not.toHaveProperty('aplicacao');
+    const url = `/produtos/${original.id}`;
+    expect((await t.chamar('PATCH', url, { sessao: adm, corpo })).corpo).toMatchObject({ aplicacao, referencias, descricao: 'Descrição alterada' });
+    for (const invalido of [{ referencias: [...referencias, { codigo: '33' }] }, { aplicacao: `${aplicacao}x` }, { referencias: [{ codigo: 'x'.repeat(31) }] }]) {
+      expect(await t.chamar('PATCH', url, { sessao: adm, corpo: invalido })).toMatchObject({ status: 422, corpo: { codigo: 'RN-CAD-19' } });
+    }
+    for (const invalido of [{ referencias: [...referencias, ...referencias, { codigo: '65' }] }, { aplicacao: 'a'.repeat(40_001) }]) {
+      expect(await t.chamar('PATCH', url, { sessao: adm, corpo: invalido })).toMatchObject({ status: 400, corpo: { codigo: 'VALIDACAO' } });
+    }
+    expect((await t.chamar('GET', url, { sessao: adm })).corpo).toMatchObject({ aplicacao, referencias });
+    expect(t.eventos).toHaveLength(2);
+    expect(t.eventos[1]).toMatchObject({ payload: { aplicacao, referencias } });
+  });
   it('RN-CAD-04: NCM inexistente é 422; existente e sem ST, passa sem CEST', async () => {
     const t = montar();
     expect(await t.chamar('POST', '/produtos', { sessao: adm, corpo: produtoValido() })).toMatchObject({ status: 422, corpo: { codigo: 'RN-CAD-04' } });

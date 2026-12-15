@@ -6,7 +6,7 @@
 import { erros, paginar, type Pagina, type SituacaoLicencasTenant, type Transacao } from '@macuxierp/platform-sdk';
 import type {
   CondicaoPagamento, CondicaoPagamentoDados, Cliente, ClienteDados, Contato, ContatoItem, EnderecoCliente, EstoqueConsulta, SaldoEstoqueItem, EnderecoClienteItem, Filial, FilialDados, PrecoItem, PrecoItemComChave, PrecoItemConsulta, PrecoItemLista, Produto, SaldoEstoque, TabelaPreco,
-  ProdutoDados, UnidadeDados, UnidadeItem, CatalogoNo,
+  ProdutoDados, ReferenciaProduto, UnidadeDados, UnidadeItem, CatalogoNo,
 } from '../contracts';
 import { CLASSE_FORMA, NIVEL_MAXIMO_CATALOGO } from '../contracts';
 import { planejarArvoreCatalogo, PREFIXO_EXTERNAL_ID_ARVORE_CATALOGO } from '../domain/catalogo';
@@ -382,6 +382,20 @@ const mapaProduto: Mapa<Produto, ProdutoDados> = {
   deLinha: (l) => l as unknown as Produto,
 };
 
+/** RN-CAD-19: lê uma página de referências na ordem de gravação, sem percorrer a lista inteira por produto. */
+export async function referenciasPorProduto(tx: Transacao, ids: readonly string[]): Promise<Map<string, ReferenciaProduto[]>> {
+  const linhas = await executar<ReferenciaProduto & { produto_id: string }>(
+    tx, 'SELECT produto_id, marca_external_id, marca_nome, codigo FROM cadastros.produto_referencia WHERE produto_id = ANY($1::uuid[]) AND deleted_at IS NULL ORDER BY produto_id, ordem', [ids],
+  );
+  const porProduto = new Map<string, ReferenciaProduto[]>();
+  for (const { produto_id, ...ref } of linhas) {
+    const lista = porProduto.get(produto_id);
+    if (lista) lista.push(ref);
+    else porProduto.set(produto_id, [ref]);
+  }
+  return porProduto;
+}
+
 /** T-0146: produto com as referências cruzadas e o "oferece junto" (0096) nas tabelas filhas, na ordem. */
 class RepoProdutosSql extends RepoTabela<Produto, ProdutoDados> {
   readonly unidades: RepoFilho<UnidadeItem, UnidadeDados>;
@@ -392,15 +406,13 @@ class RepoProdutosSql extends RepoTabela<Produto, ProdutoDados> {
   protected override async hidratar(itens: Produto[]): Promise<Produto[]> {
     if (itens.length === 0) return itens;
     const ids = itens.map((i) => i.id);
-    const refs = await executar<{ produto_id: string; marca_external_id: string | null; marca_nome: string | null; codigo: string }>(
-      this.tx2, 'SELECT produto_id, marca_external_id, marca_nome, codigo FROM cadastros.produto_referencia WHERE produto_id = ANY($1::uuid[]) AND deleted_at IS NULL ORDER BY produto_id, ordem', [ids],
-    );
+    const refs = await referenciasPorProduto(this.tx2, ids);
     const ofe = await executar<{ produto_id: string; item_external_id: string }>(
       this.tx2, 'SELECT produto_id, item_external_id FROM cadastros.produto_oferece_junto WHERE produto_id = ANY($1::uuid[]) AND deleted_at IS NULL ORDER BY produto_id, ordem', [ids],
     );
     return itens.map((p) => ({
       ...p,
-      referencias: refs.filter((x) => x.produto_id === p.id).map(({ produto_id: _p, ...r }) => r),
+      referencias: refs.get(p.id) ?? [],
       oferece_junto: ofe.filter((x) => x.produto_id === p.id).map((x) => x.item_external_id),
     }));
   }
@@ -411,9 +423,16 @@ class RepoProdutosSql extends RepoTabela<Produto, ProdutoDados> {
         this.tx2, 'SELECT marca_external_id, marca_nome, codigo FROM cadastros.produto_referencia WHERE produto_id = $1 AND deleted_at IS NULL ORDER BY ordem', [id]);
       const novo = d.referencias.map((r) => ({ marca_external_id: r.marca_external_id ?? null, marca_nome: r.marca_nome ?? null, codigo: r.codigo }));
       if (JSON.stringify(atual) !== JSON.stringify(novo)) {
+        // Um PATCH só das referências também precisa avançar o cursor delta (updated_at, id) do produto.
+        if (definidos(mapaProduto.paraLinha(d)).length === 0) {
+          await executar(this.tx2, 'UPDATE cadastros.produto SET updated_at = now() WHERE id = $1', [id]);
+        }
         await executar(this.tx2, 'UPDATE cadastros.produto_referencia SET deleted_at = now() WHERE produto_id = $1 AND deleted_at IS NULL', [id]);
-        for (const [i, r] of novo.entries()) {
-          await executar(this.tx2, 'INSERT INTO cadastros.produto_referencia (tenant_id, produto_id, ordem, marca_external_id, marca_nome, codigo) VALUES (plataforma.tenant_atual(), $1, $2, $3, $4, $5)', [id, i + 1, r.marca_external_id, r.marca_nome, r.codigo]);
+        if (novo.length > 0) {
+          await executar(this.tx2,
+            `INSERT INTO cadastros.produto_referencia (tenant_id, produto_id, ordem, marca_external_id, marca_nome, codigo)
+             SELECT plataforma.tenant_atual(), $1, ordem, ref->>'marca_external_id', ref->>'marca_nome', ref->>'codigo'
+               FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY AS refs(ref, ordem)`, [id, JSON.stringify(novo)]);
         }
       }
     }

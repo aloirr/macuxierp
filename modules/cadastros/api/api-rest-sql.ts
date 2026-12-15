@@ -15,6 +15,7 @@ import {
   type Transacao,
 } from '@macuxierp/platform-sdk';
 import { TABELA_ENTIDADE_INATIVACAO } from './entrada-apoio';
+import { referenciasPorProduto } from './sql';
 
 export type RecursoCadastroRest = Exclude<(typeof RECURSOS_CADASTROS_REST)[number], 'enderecos' | 'catalogo'>;
 
@@ -318,10 +319,7 @@ export function apiRestCadastrosSql(tx: Transacao, agora: () => Date = () => new
       ),
     ];
     const [refs, oferece, similares, nosArvore] = await Promise.all([
-      tx.consultar<{ produto_id: string; marca_external_id: string | null; marca_nome: string | null; codigo: string }>(
-        'SELECT produto_id, marca_external_id, marca_nome, codigo FROM cadastros.produto_referencia WHERE produto_id = ANY($1::uuid[]) AND deleted_at IS NULL ORDER BY produto_id, ordem',
-        [ids],
-      ),
+      referenciasPorProduto(tx, ids),
       tx.consultar<{ produto_id: string; item_external_id: string }>(
         'SELECT produto_id, item_external_id FROM cadastros.produto_oferece_junto WHERE produto_id = ANY($1::uuid[]) AND deleted_at IS NULL ORDER BY produto_id, ordem',
         [ids],
@@ -399,7 +397,7 @@ export function apiRestCadastrosSql(tx: Transacao, agora: () => Date = () => new
         desconto_maximo_pct: l.desconto_maximo_pct === null || l.desconto_maximo_pct === undefined ? null : Number(l.desconto_maximo_pct),
         etiquetas: Array.isArray(l.etiquetas) ? (l.etiquetas as string[]) : [],
         aplicacao: (l.aplicacao as string | null) ?? null,
-        referencias: refs.filter((x) => x.produto_id === id).map(({ produto_id: _p, ...r }) => r),
+        referencias: refs.get(id) ?? [],
         oferece_junto: oferece.filter((x) => x.produto_id === id).map((x) => x.item_external_id),
         similares: simsDoProduto.map((x) => x.external_id ?? x.codigo),
         similares_detalhes: simsDoProduto.map(({ produto_id: _p, ...s }) => s),
