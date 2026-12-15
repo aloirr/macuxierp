@@ -14,6 +14,7 @@
  * (C-6, docs/desenho/T-0009.md §2); a resposta (lote aceito, resultado, cursor e sinal) vem do FDV, com os mesmos campos e limites.
  */
 import { z } from 'zod';
+import { LIMITES_PROTECAO_CATALOGO } from './catalogo-produto';
 import { ENTIDADES_ENVIO_FDV, LIMITE_REGISTROS_LOTE_FDV } from './portal-integracao';
 
 /** As 13 entidades do Hub que o ERP alimenta, na ordem de carga (RN-INF-02): as 11 da F2 vêm do SDK (ADR 0013), título e nota são da F4. */
@@ -181,8 +182,8 @@ export const ProdutoHub = Base.extend({
   arvore_catalogo: z.array(z.string().trim().min(1).max(120)).max(NIVEL_MAXIMO_ARVORE_CATALOGO).nullish(),
   /** T-0218: percentual máximo de desconto comercial do produto (0 a 100), aditivo e opcional. */
   desconto_maximo_pct: z.number().min(0).max(100).nullish(),
-  aplicacao: z.string().max(20000).nullish(),
-  referencias: z.array(ReferenciaCruzada).max(10).nullish(),
+  aplicacao: z.string().max(LIMITES_PROTECAO_CATALOGO.aplicacao).nullish(),
+  referencias: z.array(ReferenciaCruzada).max(LIMITES_PROTECAO_CATALOGO.referencias).nullish(),
   oferece_junto: z.array(ExternalId).max(20).nullish(),
   /** T-0223: lista ordenada de `external_id` de produtos similares/substitutos diretos (até 50 itens), aditivo e opcional. */
   similares: z.array(ExternalId).max(50).nullish(),
