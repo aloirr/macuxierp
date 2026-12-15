@@ -44,3 +44,4 @@
 2026-12-01 — T-0164 — Termos e Privacidade do ERP sem [PREENCHER] ("Deixar em branco"); pendências em docs/legal/pendentes.md
 2026-12-01 — T-0165 — etapa 1: simulação Plataforma › Usuários e Perfis (9d49c2c; marca sem 🔴, 🟡 corrigidos) e emenda §1-C da ADR 0012 (949e94f; RN-CORE-53 a 59; D1–D7); aguarda o "aprovado"
 2026-12-01 — T-0167 — v0.3.44 aberta: P4b, lista antiga do pedido e 🟡 da v0.3.43 com donos no quadro
+2026-12-15 — Thathyany e catálogo — ERP e Mail v0.3.89 publicados em b700ac29 com a migração 0157. O simulador v1.0.26 leu o contrato público. Conferência de carga apenas em ambiente local.
