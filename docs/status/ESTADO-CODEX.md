@@ -1,14 +1,16 @@
 # Estado para continuar no Codex (gerente de projetos)
 
-Atualizado em **15/12/2026 10h46 (Manaus, UTC−4)**.
+Atualizado em **15/12/2026 13h56 (Manaus, UTC−4)**.
 
-## Thathyany e catálogo em revisão
+## Thathyany e catálogo
 
-No ERP, a revisão abrange a carga, a edição e o retorno dos produtos, o contrato da API e a migração `0157`. O ensaio local com o simulador, o ERP e o FDV usou 56.492 registros de demonstração. Integrar depois do FDV. Conferir no contrato do ERP a capacidade de gravação antes de liberar o simulador.
+O ERP e o Mail `v0.3.89` entraram em produção em 15/12/2026 às 13h45 de Manaus. A carga, a edição e a consulta de produtos aceitam até 32 referências por produto e 20.000 caracteres de aplicação. Se a empresa configurou limites menores, eles prevalecem. A migração `0157` foi aplicada. O ERP e o Mail responderam HTTP 200 com o banco em ordem.
 
-Alexandre aprovou as telas e os PDFs. O teto é de 32 referências por produto e 20.000 caracteres de aplicação, respeitados os limites menores de cada empresa. Aguardar o CI, os Guardiões e a aprovação de cada commit antes do merge. Testes em aparelhos e publicação ficam fora desta etapa.
+O simulador Thathyany `v1.0.26` foi publicado às 13h48. O ZIP público tem o mesmo SHA-256 do pacote gerado no Windows. O código do ERP identificou a nova versão em consulta local ao GitHub. O simulador consultou a saúde e o contrato do ERP em produção, sem gravar produtos. Na conferência local, aceitou os dois limites e bloqueou tanto a 33ª referência quanto o caractere 20.001. O ensaio de integração com ERP e FDV usou 56.492 registros de demonstração.
 
-## Macuxi ERP `v0.3.88` + Mail `v0.3.88` — EM PRODUÇÃO na VM `macuxi`
+Os PRs #1798, #1800 e #1803 a #1805 compõem a entrega em `b700ac295310d15ccdd0cac41e83e7ba61b39413`. Os originais #1799, #1801 e #1802 foram preservados. A issue #1806 reúne a aprovação e o pacote. Preparo #49598287545, aprovação #49605866434 e publicação #49605977815. Recados `R-20261215-124224-gerente-projetos` e `R-20261215-135501-gerente-projetos`.
+
+## Macuxi ERP `v0.3.88` + Mail `v0.3.88` — histórico da publicação na VM `macuxi`
 
 - **Publicação concluída em 14/12/2026 às 20h21 (Manaus)** após aprovação nominal do Alexandre na Issue `#1796` (`CLOSED`).
 - **Rastreabilidade:** `main@f450ad6ffc4fd74b03eb8e63f25f66d73df4e290` · `producao-liberar` `#49424794467` (25/25 jobs verdes) → `producao-aprovar` `#49427834481` → `producao-publicar` `#49427921199`.
