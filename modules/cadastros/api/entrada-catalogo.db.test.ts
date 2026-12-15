@@ -109,9 +109,11 @@ describe.skipIf(!PG_DISPONIVEL)('entrada do catálogo (T-0146, PostgreSQL real)'
   }, 60_000);
 
   it('RN-CAD-18 e RN-CAD-19/20: produto com nó, marca, aplicação, referências e oferece junto; corta acima dos tetos com aviso; a categoria é o nome do nível 1', async () => {
+    const referencias = Array.from({ length: 33 }, (_, i) => ({
+      codigo: `R${i + 1}`, marca_nome: i === 0 ? 'Marca A' : null, marca_external_id: i === 31 ? 'MARCA-32' : null,
+    }));
     const id = await receber(A, 'conector-1', corpo([prod('PC1', {
-      catalogo_no_external_id: 'N3', marca_codigo: 'ACME', aplicacao: 'a'.repeat(2500),
-      referencias: [{ codigo: 'R1', marca_nome: 'Bosch' }, { codigo: 'R2' }, { codigo: 'R3' }, { codigo: 'R4' }],
+      catalogo_no_external_id: 'N3', marca_codigo: 'ACME', aplicacao: 'a'.repeat(20_001), referencias,
       oferece_junto: ['PC2', 'PC3', 'PC4', 'PC5'],
     })], { entidade: 'produto' }), 'chave-cat-0003');
     await processar(A, id);
@@ -120,14 +122,16 @@ describe.skipIf(!PG_DISPONIVEL)('entrada do catálogo (T-0146, PostgreSQL real)'
     expect(r.avisos.map((a) => a.codigo).sort()).toEqual(['aplicacao_cortada', 'oferece_junto_cortado', 'referencia_fraca_ausente', 'referencias_cortadas']);
     expect(r.avisos.every((a) => a.indice === 0 && a.external_id === 'PC1')).toBe(true);
     const p = (await admin('SELECT id, marca_codigo, length(aplicacao) AS n, catalogo_no_id FROM cadastros.produto WHERE tenant_id = $1 AND external_id = $2', [A, 'PC1']))[0]!;
-    expect(p).toMatchObject({ marca_codigo: 'ACME', n: 2000 });
-    expect((await admin('SELECT codigo, marca_nome, ordem FROM cadastros.produto_referencia WHERE produto_id = $1 AND deleted_at IS NULL ORDER BY ordem', [p.id])).map((x) => `${x.ordem}:${x.codigo}`)).toEqual(['1:R1', '2:R2', '3:R3']);
+    expect(p).toMatchObject({ marca_codigo: 'ACME', n: 20_000 });
+    const gravadas = await admin('SELECT codigo, marca_nome, marca_external_id, ordem FROM cadastros.produto_referencia WHERE produto_id = $1 AND deleted_at IS NULL ORDER BY ordem', [p.id]);
+    expect(gravadas).toEqual(referencias.slice(0, 32).map((ref, i) => ({ ...ref, ordem: i + 1 })));
     const ofe = await admin('SELECT item_external_id, item_produto_id, ordem FROM cadastros.produto_oferece_junto WHERE produto_id = $1 AND deleted_at IS NULL ORDER BY ordem', [p.id]);
     expect(ofe.map((x) => x.item_external_id)).toEqual(['PC2', 'PC3', 'PC4']);
     expect(ofe.every((x) => x.item_produto_id === null)).toBe(true);
     const ev = (await admin("SELECT payload FROM plataforma.evento WHERE tenant_id = $1 AND nome = 'cadastros.produto.alterado@1' AND payload->'payload'->>'external_id' = 'PC1' ORDER BY created_at DESC LIMIT 1", [A]))[0]!.payload.payload;
     expect(ev).toMatchObject({ catalogo_no_external_id: 'N3', categoria: 'Nó N1', marca_codigo: 'ACME', oferece_junto: ['PC2', 'PC3', 'PC4'] });
-    expect(ev.referencias).toEqual([{ marca_nome: 'Bosch', marca_external_id: null, codigo: 'R1' }, { marca_nome: null, marca_external_id: null, codigo: 'R2' }, { marca_nome: null, marca_external_id: null, codigo: 'R3' }]);
+    expect(ev.referencias).toEqual(referencias.slice(0, 32));
+    expect(ev.aplicacao).toBe('a'.repeat(20_000));
     expect(ev).not.toHaveProperty('custo_centavos', 1);
   }, 60_000);
 
@@ -157,7 +161,7 @@ describe.skipIf(!PG_DISPONIVEL)('entrada do catálogo (T-0146, PostgreSQL real)'
     expect((await resultado(A, 'conector-1', id)).erros).toMatchObject([{ external_id: 'PC9', codigo: 'regra_invalida' }]);
   }, 60_000);
 
-  describe('ERP-01 (RN-CAD-18): regressões permanentes FNV-1a em arvore_catalogo (PostgreSQL 16 real)', () => {
+  describe('ERP-01 (RN-CAD-18/19): regressões permanentes do catálogo com tenants isolados (PostgreSQL 16 real)', () => {
     const prepararTenant = async (slug: string, prefixo: string) => {
       const tenantId = await criarTenant(efemero.admin, `entrada-erp01-${slug}`, ['cadastros']);
       const credId = (
@@ -179,6 +183,19 @@ describe.skipIf(!PG_DISPONIVEL)('entrada do catálogo (T-0146, PostgreSQL real)'
       };
       return { tenantId, enviarProdutos };
     };
+
+    it('RN-CAD-19: reenvio com 23 referências e aplicação longa é idempotente mesmo com marcas ausentes', async () => {
+      const { tenantId, enviarProdutos } = await prepararTenant('refs', 'erp1refs');
+      const referencias = Array.from({ length: 23 }, (_, i) => ({ codigo: `00-${i}` }));
+      const aplicacao = 'Á'.repeat(9_710);
+      const p = prod('PC23', { referencias, aplicacao });
+      expect(await enviarProdutos('chave-cat-reenvio-1', [p])).toMatchObject({ status: 'concluido', erros: [], avisos: [], contagens: { novas: 1 } });
+      const reenvio = await enviarProdutos('chave-cat-reenvio-2', [{ ...p, alterado_em: '2026-11-26T10:01:00.000Z' }]);
+      expect(reenvio).toMatchObject({ status: 'concluido', erros: [], avisos: [], contagens: { inalteradas: 1, obsoletas: 0 } });
+      const eventos = await admin("SELECT payload FROM plataforma.evento WHERE tenant_id = $1 AND nome = 'cadastros.produto.alterado@1' AND payload->'payload'->>'external_id' = 'PC23'", [tenantId]);
+      expect(eventos).toHaveLength(1);
+      expect(eventos[0]!.payload.payload).toMatchObject({ aplicacao, referencias });
+    }, 60_000);
 
     const listarNosArvore = (tenantId: string) =>
       admin(

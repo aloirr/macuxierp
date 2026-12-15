@@ -14,6 +14,7 @@ import {
   RespostaListaDelta,
   RespostaLoteRest,
   TRABALHO_ENTRADA_LOTE,
+  codificarCursorDelta,
   criarEvento,
   auditar,
   type ContextoApiRest,
@@ -26,6 +27,7 @@ import {
 import { AuditoriaPg, FilaDeTrabalhosPg, OutboxPg, type BancoPg } from '@macuxierp/platform-sdk/pg';
 import { criarBancoEfemero, criarTenant, PG_DISPONIVEL, type BancoEfemero } from '@macuxierp/platform-sdk/pg-testes';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ProdutoDados } from '../contracts';
 import { criarRotasApiRest } from './api-rest-rotas';
 import { criarExecutorEntradaLote } from './entrada-lote';
 import { entradaSql } from './entrada-sql';
@@ -829,6 +831,70 @@ describe.skipIf(!PG_DISPONIVEL)('API REST v1 de cadastros (T-0168 Fase 2B, Postg
       credito_devolucao_cents: 90_000,
       tabela_preco_external_id: 'TAB-T0218',
     });
+  }, 60_000);
+
+  it('RN-CAD-19: POST, GET e PATCH preservam o catálogo completo e recusam excesso na escrita unitária', async () => {
+    const referencias = Array.from({ length: 32 }, (_, i) => ({ codigo: `00-${i}`, marca_nome: `Marca ${i}`, marca_external_id: `M-${i}` }));
+    const aplicacao = 'ç'.repeat(19_999) + '😀';
+    const params = { id: 'ext:CAT-32' };
+    const corpo = { external_id: 'CAT-32', sku: 'CAT-32', nome: 'Produto com referências', unidade: 'UN', ncm: '22021000', cest: '0300700', aplicacao, referencias };
+    const post = await chamar(A, 'POST', '/produtos', { cabecalhos: { 'idempotency-key': 'chave-cat-32-prod' }, corpo });
+    expect(post.resposta.status).toBe(201);
+    expect(post.resposta.corpo).toMatchObject({ aplicacao, referencias });
+    const parcial = await chamar(A, 'PATCH', '/produtos/:id', { params, corpo: { nome: 'Produto alterado' } });
+    expect(parcial.resposta.corpo).toMatchObject({ nome: 'Produto alterado', aplicacao, referencias });
+    for (const invalido of [{ referencias: [...referencias, { codigo: '33' }] }, { aplicacao: `${aplicacao}x` }]) {
+      await expect(chamar(A, 'PATCH', '/produtos/:id', { params, corpo: invalido })).rejects.toMatchObject({ status: 422, codigo: 'RN-CAD-19' });
+    }
+    expect((await chamar(A, 'GET', '/produtos/:id', { params })).resposta.corpo).toMatchObject({ aplicacao, referencias });
+    const invertidas = [...referencias].reverse();
+    const troca = await chamar(A, 'PUT', '/produtos/:id', { params, corpo: { ...corpo, referencias: invertidas } });
+    expect(troca.resposta.corpo).toMatchObject({ aplicacao, referencias: invertidas });
+    await expect(chamar(B, 'GET', '/produtos/:id', { params })).rejects.toMatchObject({ status: 404 });
+  }, 60_000);
+
+  it('RN-CAD-19: lote REST aceita 23 referências sem corte e avisa apenas no produto que excede 32 ou 20.000 caracteres', async () => {
+    const enviado_em = new Date().toISOString();
+    const limite = 'á'.repeat(19_999) + '😀';
+    const registros = [23, 33].map((n) => ({
+      external_id: `REF-${n}`, sku: `REF-${n}`, nome: `Produto ${n}`, unidade: 'UN', ncm: '22021000', cest: '0300700',
+      ativo: true, alterado_em: enviado_em, aplicacao: n === 23 ? 'á'.repeat(9_710) : limite + 'x',
+      referencias: Array.from({ length: n }, (_, i) => ({ codigo: `00-${n}-${i}`, marca_nome: `Marca ${i}`, marca_external_id: null })),
+    }));
+    const envio = await chamar(B, 'POST', '/produtos/lotes', {
+      cabecalhos: { 'idempotency-key': 'chave-ref-lote-rest' },
+      corpo: { versao_contrato: 'v1', modo: 'delta', enviado_em, registros },
+    });
+    const lote_id = LoteAceitoRest.parse(envio.resposta.corpo).lote_id;
+    const executor = criarExecutorEntradaLote({ repositorios: repositoriosSql, entrada: entradaSql, outbox, auditoria, fila });
+    await worker.comTenant(B, (tx) => executor.executar({ id: 'tr-ref-lote', tipo: TRABALHO_ENTRADA_LOTE, tenant_id: B, payload: { lote_id }, tentativas: 0 }, tx));
+    const r = RespostaLoteRest.parse((await chamar(B, 'GET', '/lotes/:id', { params: { id: lote_id } })).resposta.corpo);
+    expect(r).toMatchObject({ status: 'concluido', erros: [], contagens: { novas: 2 } });
+    expect(r.avisos.map((a) => [a.indice, a.codigo])).toEqual([[1, 'aplicacao_cortada'], [1, 'referencias_cortadas']]);
+    const lista = RespostaListaDelta.parse((await chamar(B, 'GET', '/produtos')).resposta.corpo);
+    for (const item of registros) {
+      const salvo = lista.itens.find((p) => p.external_id === item.external_id);
+      expect(salvo?.aplicacao).toBe(item.external_id === 'REF-23' ? item.aplicacao : limite);
+      expect(salvo?.referencias).toEqual(item.referencias.slice(0, 32));
+    }
+  }, 60_000);
+
+  it('RN-CAD-19: PATCH apenas de referências em produto do BKO sem external_id aparece no delta e permite limpeza', async () => {
+    const p = await app.comTenant(A, (tx) => repositoriosSql(tx).produtos.inserir(ProdutoDados.parse({
+      codigo: 'BKO-REFS', descricao: 'Produto manual', unidade_comercial: 'UN', unidade_tributavel: 'UN',
+      grupo_tributacao: 'PADRAO', ncm: '22021000', cest: '0300700', aplicacao: 'Original',
+    })));
+    const params = { id: p.id };
+    const antes = (await chamar(A, 'GET', '/produtos/:id', { params })).resposta.corpo as { updated_at: string };
+    const referencias = Array.from({ length: 32 }, (_, i) => ({ codigo: `R${i}` }));
+    const patch = await chamar(A, 'PATCH', '/produtos/:id', { params, corpo: { referencias } });
+    expect(patch.resposta.corpo).toMatchObject({ referencias, aplicacao: 'Original', external_id: null });
+    const cursor = codificarCursorDelta({ updated_at: antes.updated_at, id: p.id });
+    const delta = RespostaListaDelta.parse((await chamar(A, 'GET', '/produtos', { consulta: { cursor } })).resposta.corpo);
+    expect(delta.itens).toMatchObject([{ id: p.id, referencias }]);
+    await expect(chamar(A, 'PUT', '/produtos/:id', { params, corpo: { referencias: [...referencias, { codigo: '33' }] } })).rejects.toMatchObject({ status: 422, codigo: 'RN-CAD-19' });
+    const limpo = await chamar(A, 'PATCH', '/produtos/:id', { params, corpo: { referencias: null, aplicacao: null } });
+    expect(limpo.resposta.corpo).toMatchObject({ referencias: [], aplicacao: null });
   }, 60_000);
 
   it('T-0223 e T-0225: grava e devolve similares[], previsão de chegada no estoque e regras CIF da filial via REST', async () => {

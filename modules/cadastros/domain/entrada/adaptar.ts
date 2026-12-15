@@ -14,7 +14,7 @@ import {
 import { z } from 'zod';
 import type { EntidadeCarga, LinhasCarga } from '../../contracts';
 import { cortarCatalogoDaEntrada } from '../catalogo';
-import { erroLinha, errosDeZod, mapearLinha, TPAG_RECUSADO, tpagDaForma, type ContextoMapeamento, type ErroLinha, type Registro } from '../carga';
+import { COLUNAS_REFERENCIAS, erroLinha, errosDeZod, mapearLinha, TPAG_RECUSADO, tpagDaForma, type ContextoMapeamento, type ErroLinha, type Registro } from '../carga';
 
 export interface ContextoAdaptacao extends ContextoMapeamento {
   /** Forma de pagamento já conhecida (do lote ou do banco), pelo `external_id` do Hub. */
@@ -104,11 +104,13 @@ export const adaptarProduto = (bruto: ProdutoEntrada, indice: number, ctx: Conte
     external_id: p.external_id, sku: p.sku, nome: p.nome, unidade: p.unidade, ean: p.ean, marca: p.marca, ativo: sim(p.ativo), ncm: p.ncm, cest: p.cest,
     marca_codigo: p.marca_codigo ?? undefined, aplicacao: p.aplicacao ?? undefined, catalogo_no_external_id: p.catalogo_no_external_id ?? undefined,
   };
-  refs.forEach((r, i) => {
-    campos[`referencia_${i + 1}`] = r.codigo.trim();
-    campos[`marca_referencia_${i + 1}`] = r.marca_nome ?? undefined;
-    campos[`marca_referencia_codigo_${i + 1}`] = r.marca_external_id ?? undefined;
-  });
+  for (const [i, coluna] of COLUNAS_REFERENCIAS.entries()) {
+    const ref = refs[i];
+    if (!ref) break;
+    campos[coluna.codigo] = ref.codigo.trim();
+    campos[coluna.marca] = ref.marca_nome ?? undefined;
+    campos[coluna.marca_codigo] = ref.marca_external_id ?? undefined;
+  }
   const r = mapear('produto', campos, indice, ctx);
   if (!r.ok) return r;
   const dados: Record<string, unknown> = r.linha.dados;

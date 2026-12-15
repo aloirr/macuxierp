@@ -170,13 +170,20 @@ describe('T-0057 D1/D2 (ADR 0014, emenda de 27/11): crt da filial e ncm do produ
 
 describe('T-0146: catálogo na entrada', () => {
   const prod = { external_id: 'P1', ativo: true, sku: 'S1', nome: 'Parafuso', unidade: 'UN', ncm: '22021000' };
+  it('RN-CAD-19: o lote preserva a aplicação e as 32 referências na ordem, inclusive a marca da última', () => {
+    const aplicacao = '😀'.repeat(20_000);
+    const referencias = Array.from({ length: 32 }, (_, i) => ({ codigo: `00${i}🚛`, marca_nome: `Marca 🌐 ${i}`, marca_external_id: `M${i}` }));
+    const lote = adaptarLote({ entidade: 'produto', modo: 'delta', registros: [{ ...prod, aplicacao, referencias }] }, ctx);
+    expect(lote).toMatchObject({ ok: true, resultados: [{ ok: true, linha: { dados: { aplicacao, referencias }, avisos: [] } }] });
+  });
   it('RN-CAD-19 e RN-CAD-20: corta acima dos tetos e leva os avisos do Hub na linha', () => {
-    const r = adaptarProduto({ ...prod, aplicacao: 'a'.repeat(2100), marca_codigo: 'ACME', catalogo_no_external_id: 'N1', referencias: [{ codigo: 'A' }, { codigo: 'B' }, { codigo: 'C' }, { codigo: 'D' }], oferece_junto: ['X', 'Y', 'Z', 'W'] }, 0, ctx);
+    const referencias = Array.from({ length: 33 }, (_, i) => ({ codigo: `R${i}` }));
+    const r = adaptarProduto({ ...prod, aplicacao: 'a'.repeat(20_001), marca_codigo: 'ACME', catalogo_no_external_id: 'N1', referencias, oferece_junto: ['X', 'Y', 'Z', 'W'] }, 0, ctx);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.linha.dados).toMatchObject({ marca_codigo: 'ACME', oferece_junto: ['X', 'Y', 'Z'] });
-    expect(r.linha.dados.aplicacao).toHaveLength(2000);
-    expect(r.linha.dados.referencias?.map((x) => x.codigo)).toEqual(['A', 'B', 'C']);
+    expect(r.linha.dados.aplicacao).toHaveLength(20_000);
+    expect(r.linha.dados.referencias).toMatchObject(referencias.slice(0, 32));
     expect(r.linha.refs?.catalogo_no).toBe('N1');
     expect(r.linha.avisos.map((a) => a.slice(0, a.indexOf(']') + 1)).sort()).toEqual(['[aplicacao_cortada]', '[oferece_junto_cortado]', '[referencias_cortadas]']);
   });
