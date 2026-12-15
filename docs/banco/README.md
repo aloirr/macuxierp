@@ -855,3 +855,11 @@ Cria a view `cadastros.vendedor_identidade_rest` (`WITH (security_invoker = true
 - **Idempotência:** `CREATE OR REPLACE VIEW`, `REVOKE`/`GRANT` idempotentes.
 - **Rollback:** `DROP VIEW IF EXISTS cadastros.vendedor_identidade_rest;` e `REVOKE UPDATE (external_id) ON cadastros.estoque_saldo FROM macuxierp_worker;`.
 - **Testes:** `db/testes/vendedor-identidade-worker-estoque-0156.db.test.ts`, `db/testes/estoque-worker-0029.db.test.ts` e `db/testes/api-rest-grants-0124.db.test.ts`.
+
+## Aplicações, referências cruzadas e versão de reserva do simulador (0157)
+
+O catálogo de produtos admite 20.000 caracteres na aplicação e até 32 referências por produto. O contrato público informa os limites de gravação em `components.schemas.ProdutoEntrada.x-macuxi-limites-catalogo`. Os tetos de entrada de 40.000 caracteres e 64 referências servem para validar a requisição. Use os limites de gravação para evitar cortes.
+
+Atualize primeiro o consumidor FDV. A migração avança uma vez a data dos produtos não excluídos, quando há referências sem marca a reenviar. Confirme os vínculos e compare a origem com o catálogo antes de corrigir empresas que já receberam arquivos intermediários. Uma sincronização idêntica pode não gerar novo evento.
+
+A versão de reserva do simulador oficial passa a `v1.0.25` apenas para versões anteriores desse endereço. O portal preserva links personalizados, versões mais recentes e registros excluídos. A reversão de código deve manter os limites do banco enquanto houver dados incompatíveis com o contrato anterior.

@@ -234,13 +234,14 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — catálogo do produto (T-014
     executar(
       banco.conexao,
       `UPDATE cadastros.produto SET catalogo_no_id = (SELECT id FROM cadastros.catalogo_no WHERE codigo = 'N1'),
-         marca_codigo = repeat('m', 30), aplicacao = repeat('a', 2000) WHERE codigo = 'P2';`,
+         marca_codigo = repeat('m', 30), aplicacao = repeat('á', 20000) WHERE codigo = 'P2';`,
       APP_A,
     );
     const upd = (col: string, valor: string): string =>
       `UPDATE cadastros.produto SET ${col} = ${valor} WHERE codigo = 'P2';`;
     recusa(upd('marca_codigo', `repeat('m', 31)`), '23514', 'produto_marca_codigo_ck');
-    recusa(upd('aplicacao', `repeat('a', 2001)`), '23514', 'produto_aplicacao_ck');
+    recusa(upd('aplicacao', `''`), '23514', 'produto_aplicacao_ck');
+    recusa(upd('aplicacao', `repeat('a', 20001)`), '23514', 'produto_aplicacao_ck');
     const noB = consultar<{ id: string }>(
       banco.conexao,
       `SELECT id FROM cadastros.catalogo_no WHERE codigo = 'N1'`,
@@ -251,13 +252,13 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — catálogo do produto (T-014
     expect(um(`SELECT marca_codigo AS m FROM cadastros.produto WHERE codigo = 'P2'`)).toEqual({ m: 'MX' });
   });
 
-  it('produto_referencia: ordem 1..3, tetos, único (produto, ordem) entre os não excluídos', () => {
+  it('produto_referencia: ordem 1..32 (0157), tetos, único (produto, ordem) entre os não excluídos', () => {
     const ref = (ordem: number | string, codigo = `'R${ordem}'`, marca = 'NULL'): string =>
       `INSERT INTO cadastros.produto_referencia (tenant_id, produto_id, ordem, marca_nome, codigo)
        VALUES ('${A.id}', ${pid('P2')}, ${ordem}, ${marca}, ${codigo});`;
     executar(banco.conexao, ref(1) + ref(2, `repeat('r', 30)`, `repeat('m', 120)`) + ref(3), APP_A);
     recusa(ref(0), '23514', 'produto_referencia_ordem_ck');
-    recusa(ref(4), '23514', 'produto_referencia_ordem_ck');
+    recusa(ref(33), '23514', 'produto_referencia_ordem_ck');
     recusa(ref(1, `repeat('r', 31)`), '23514', 'produto_referencia_codigo_ck');
     recusa(ref(1, `'X'`, `repeat('m', 121)`), '23514', 'produto_referencia_marca_nome_ck');
     recusa(ref(1, 'NULL'), '23502', 'codigo');

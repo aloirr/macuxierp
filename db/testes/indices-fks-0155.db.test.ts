@@ -5,6 +5,7 @@ import { migrar } from '../src/migrar.ts';
 import {
   type BancoDeTeste,
   criarBancoDeTeste,
+  executar,
   PG_DISPONIVEL,
   rodarScript,
 } from './apoio.ts';
@@ -52,6 +53,9 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — índices prefixos em FKs + 
   });
 
   it('atualiza fallback de simulador-thathyany para v1.0.24 e reexecuta a 0155 de forma idempotente', () => {
+    // Exercita a transição histórica, mesmo após uma nova versão do simulador.
+    executar(banco.conexao, `UPDATE plataforma.programa_repositorio SET versao = 'v1.0.23' WHERE slug = 'simulador-thathyany'`);
+    rodarScript(banco.conexao, readFileSync(MIGRACAO_0155, 'utf8'), { transacao: true });
     const regs = consultar<{ slug: string; versao: string }>(
       banco.conexao,
       `SELECT slug, versao FROM plataforma.programa_repositorio WHERE slug = 'simulador-thathyany' AND deleted_at IS NULL`,
