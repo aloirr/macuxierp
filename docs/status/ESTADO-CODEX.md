@@ -1,6 +1,13 @@
 # Estado para continuar no Codex (gerente de projetos)
 
-Atualizado em **13/12/2026 14h33 (Manaus, UTC−4)**.
+Atualizado em **14/12/2026 20h33 (Manaus, UTC−4)**.
+
+## Macuxi ERP `v0.3.88` + Mail `v0.3.88` — EM PRODUÇÃO na VM `macuxi`
+
+- **Publicação concluída em 14/12/2026 às 20h21 (Manaus)** após aprovação nominal do Alexandre na Issue `#1796` (`CLOSED`).
+- **Rastreabilidade:** `main@f450ad6ffc4fd74b03eb8e63f25f66d73df4e290` · `producao-liberar` `#49424794467` (25/25 jobs verdes) → `producao-aprovar` `#49427834481` → `producao-publicar` `#49427921199`.
+- **Saúde ao vivo confirmada:** `https://erp.macuxifdv.com.br/v1/saude` (`versao: "v0.3.88"`, `modo: "operacao"`, `banco: "ok"`, `smtp: "ativo"`) e `https://mail.macuxifdv.com.br/saude` (`versao: "v0.3.88"`, `banco: "ok"`).
+- **Recado oficial:** `R-20261215-003305-gerente-projetos` (`aloirr/macuxierp-recados@399a351`). PRs históricos `#1791`–`#1794` preservados sem alteração.
 
 ## Auditoria 12/12/2026 — 100% concluída no `main` (`d683b8ed`): Onda 1 + Governança + CI Paralelo + Onda 2 (`V1` e `V2`)
 
