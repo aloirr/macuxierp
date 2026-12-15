@@ -19,13 +19,16 @@ export interface LimitesCatalogo {
   readonly ofereceJunto: number;
 }
 
-/** Os do Hub do FDV (`LIMITES_CATALOGO_PRODUTO`, 40f5752): acima deles o Hub corta e avisa. */
-export const LIMITES_CATALOGO_HUB: LimitesCatalogo = Object.freeze({ aplicacao: 2000, referencias: 3, ofereceJunto: 5 });
+/** Proteção de entrada, anterior ao corte com aviso dos limites de negócio. */
+export const LIMITES_PROTECAO_CATALOGO = Object.freeze({ aplicacao: 40_000, referencias: 64 } as const);
+
+/** Os do Hub do FDV (`LIMITES_CATALOGO_PRODUTO`): acima deles o Hub corta e avisa. */
+export const LIMITES_CATALOGO_HUB: LimitesCatalogo = Object.freeze({ aplicacao: 20_000, referencias: 32, ofereceJunto: 5 });
 /**
  * Os do ERP: o cross-sell guarda até 3 (decisão do Alexandre de 30/11; a regra é a RN-CAD-20, do cadastros). A `/v1/entrada` e
  * o cadastros usam estes.
  */
-export const LIMITES_CATALOGO_ERP: LimitesCatalogo = Object.freeze({ aplicacao: 2000, referencias: 3, ofereceJunto: 3 });
+export const LIMITES_CATALOGO_ERP: LimitesCatalogo = Object.freeze({ aplicacao: 20_000, referencias: 32, ofereceJunto: 3 });
 /** Limites da referência cruzada (`LIMITES_REFERENCIA` do FDV): a referência fora deles é descartada sozinha, com aviso. */
 export const LIMITES_REFERENCIA = Object.freeze({ codigo: 30, marcaNome: 120 } as const);
 
@@ -57,6 +60,11 @@ const referenciaValida = (r: ReferenciaCruzada): boolean => {
   return codigo.length > 0 && codigo.length <= LIMITES_REFERENCIA.codigo && (r.marca_nome ?? '').length <= LIMITES_REFERENCIA.marcaNome;
 };
 
+/** O banco e o catálogo contam pontos de código. Evita materializar listas para textos pequenos. */
+export function excedeAplicacaoCatalogo(texto: string, limite: number): boolean {
+  return texto.length > limite && (texto.length > 2 * limite || Array.from(texto).length > limite);
+}
+
 export function limitarCatalogoDoProduto<T extends CamposCatalogoProduto>(
   payload: T,
   limites: LimitesCatalogo,
@@ -65,8 +73,8 @@ export function limitarCatalogoDoProduto<T extends CamposCatalogoProduto>(
   const saida: T = { ...payload };
 
   const { aplicacao } = payload;
-  if (typeof aplicacao === 'string' && aplicacao.length > limites.aplicacao) {
-    saida.aplicacao = aplicacao.slice(0, limites.aplicacao);
+  if (typeof aplicacao === 'string' && excedeAplicacaoCatalogo(aplicacao, limites.aplicacao)) {
+    saida.aplicacao = Array.from(aplicacao).slice(0, limites.aplicacao).join('');
     avisos.push({ codigo: 'aplicacao_cortada', campo: 'aplicacao', mensagem: `Aplicação cortada em ${limites.aplicacao} caracteres.` });
   }
 

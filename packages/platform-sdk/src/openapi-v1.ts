@@ -57,6 +57,7 @@ import {
   type EscopoApiRest,
   type EventoWebhookApiRest,
 } from './api-v1';
+import { LIMITES_CATALOGO_ERP } from './catalogo-produto';
 import { PAYLOADS_ENTRADA } from './entrada';
 import { CorpoSinal, CursorEntidade, Instante, RespostaSinal } from './hub-v1';
 import { PADRAO_CHAVE_IDEMPOTENCIA, VALIDADE_IDEMPOTENCIA_MS } from './idempotencia';
@@ -1269,7 +1270,14 @@ function montarSchemas(): Record<string, JsonSchemaObjeto> {
     PosicaoOperacionalPedido: zodParaJsonSchema(PosicaoOperacionalPedido),
     PrazoPagamentoHub: anotarCamposMvp(zodParaJsonSchema(PAYLOADS_ENTRADA.prazo_pagamento), METADADOS_RECURSOS_REST['prazos-pagamento'].obrigatorioMvp),
     PrecoHub: anotarCamposMvp(zodParaJsonSchema(PAYLOADS_ENTRADA.preco), METADADOS_RECURSOS_REST.precos.obrigatorioMvp),
-    ProdutoEntrada: anotarCamposMvp(zodParaJsonSchema(PAYLOADS_ENTRADA.produto), METADADOS_RECURSOS_REST.produtos.obrigatorioMvp),
+    ProdutoEntrada: {
+      ...anotarCamposMvp(zodParaJsonSchema(PAYLOADS_ENTRADA.produto), METADADOS_RECURSOS_REST.produtos.obrigatorioMvp),
+      // maxLength e maxItems protegem a entrada. O emissor precisa saber o que é preservado na gravação.
+      'x-macuxi-limites-catalogo': {
+        aplicacao: LIMITES_CATALOGO_ERP.aplicacao,
+        referencias: LIMITES_CATALOGO_ERP.referencias,
+      },
+    },
     QueryListaDelta: zodParaJsonSchema(QueryListaDelta),
     RecursoApiRest: { type: 'string', enum: [...RECURSOS_API_REST] },
     RequisicaoLoteRest: zodParaJsonSchema(RequisicaoLoteRest),
