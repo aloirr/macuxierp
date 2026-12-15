@@ -9,8 +9,8 @@ const ref = (codigo: string, marca_nome: string | null = 'Marca') => ({ codigo, 
 
 describe('T-0146: contrato do catálogo no Hub (FDV 40f5752), versão aditiva', () => {
   it('tetos: os do Hub, os do ERP (cross-sell até 3, decisão de 30/11) e os da referência', () => {
-    expect(LIMITES_CATALOGO_HUB).toEqual({ aplicacao: 2000, referencias: 3, ofereceJunto: 5 });
-    expect(LIMITES_CATALOGO_ERP).toEqual({ aplicacao: 2000, referencias: 3, ofereceJunto: 3 });
+    expect(LIMITES_CATALOGO_HUB).toEqual({ aplicacao: 20_000, referencias: 32, ofereceJunto: 5 });
+    expect(LIMITES_CATALOGO_ERP).toEqual({ aplicacao: 20_000, referencias: 32, ofereceJunto: 3 });
     expect(LIMITES_REFERENCIA).toEqual({ codigo: 30, marcaNome: 120 });
   });
 
@@ -47,10 +47,10 @@ describe('T-0146: contrato do catálogo no Hub (FDV 40f5752), versão aditiva', 
     expect(ProdutoHub.safeParse({ ...produto, marca: null }).success).toBe(false);
     expect(ProdutoHub.safeParse({ ...produto, marca_codigo: 'x'.repeat(31) }).success).toBe(false);
     expect(ProdutoHub.safeParse({ ...produto, categoria: 'x'.repeat(81) }).success).toBe(false);
-    expect(ProdutoHub.safeParse({ ...produto, aplicacao: 'x'.repeat(20000) }).success).toBe(true);
-    expect(ProdutoHub.safeParse({ ...produto, aplicacao: 'x'.repeat(20001) }).success).toBe(false);
-    expect(ProdutoHub.safeParse({ ...produto, referencias: Array.from({ length: 10 }, (_, i) => ref(`R${i}`)) }).success).toBe(true);
-    expect(ProdutoHub.safeParse({ ...produto, referencias: Array.from({ length: 11 }, (_, i) => ref(`R${i}`)) }).success).toBe(false);
+    expect(ProdutoHub.safeParse({ ...produto, aplicacao: 'x'.repeat(40_000) }).success).toBe(true);
+    expect(ProdutoHub.safeParse({ ...produto, aplicacao: 'x'.repeat(40_001) }).success).toBe(false);
+    expect(ProdutoHub.safeParse({ ...produto, referencias: Array.from({ length: 64 }, (_, i) => ref(`R${i}`)) }).success).toBe(true);
+    expect(ProdutoHub.safeParse({ ...produto, referencias: Array.from({ length: 65 }, (_, i) => ref(`R${i}`)) }).success).toBe(false);
     expect(ProdutoHub.safeParse({ ...produto, oferece_junto: Array.from({ length: 20 }, (_, i) => `P${i}`) }).success).toBe(true);
     expect(ProdutoHub.safeParse({ ...produto, oferece_junto: Array.from({ length: 21 }, (_, i) => `P${i}`) }).success).toBe(false);
     // A referência fora de LIMITES_REFERENCIA passa no shape: o Hub a descarta sozinha, com aviso (não derruba a linha).
@@ -67,7 +67,7 @@ describe('T-0146: contrato do catálogo no Hub (FDV 40f5752), versão aditiva', 
   it('/v1/entrada: o ProdutoEntrada herda os campos novos, com os mesmos tetos', () => {
     const p = { ...produto, marca: 'Bosch', marca_codigo: 'BOS', categoria: 'Filtros', catalogo_no_external_id: 'N1', aplicacao: 'Gol 1.0', referencias: [ref('123')], oferece_junto: ['P2'] };
     expect(PAYLOADS_ENTRADA.produto.parse(p)).toEqual(p);
-    expect(PAYLOADS_ENTRADA.produto.safeParse({ ...p, aplicacao: 'x'.repeat(20001) }).success).toBe(false);
+    expect(PAYLOADS_ENTRADA.produto.safeParse({ ...p, aplicacao: 'x'.repeat(40_001) }).success).toBe(false);
   });
 
   it('ADR 0035: arvore_catalogo em ProdutoHub e ProdutoEntrada (1..8 níveis, [], null, undefined, trim e limites)', () => {
@@ -102,7 +102,7 @@ describe('T-0146: contrato do catálogo no Hub (FDV 40f5752), versão aditiva', 
 
 describe('limitarCatalogoDoProduto (RN-CAT-09/11 do FDV: corta pelo teto de negócio e avisa)', () => {
   it('dentro dos tetos: devolve o mesmo payload, sem aviso', () => {
-    const p = { ...produto, aplicacao: 'x'.repeat(2000), referencias: [ref('1'), ref('2'), ref('3')], oferece_junto: ['A', 'B', 'C', 'D', 'E'] };
+    const p = { ...produto, aplicacao: 'x'.repeat(20_000), referencias: Array.from({ length: 32 }, (_, i) => ref(String(i))), oferece_junto: ['A', 'B', 'C', 'D', 'E'] };
     expect(limitarCatalogoDoProduto(p, LIMITES_CATALOGO_HUB)).toEqual({ payload: p, avisos: [] });
   });
 
@@ -112,18 +112,28 @@ describe('limitarCatalogoDoProduto (RN-CAT-09/11 do FDV: corta pelo teto de neg�
     expect(limitarCatalogoDoProduto(limpar, LIMITES_CATALOGO_ERP)).toEqual({ payload: limpar, avisos: [] });
   });
 
-  it('aplicação acima de 2.000 é cortada com aviso aplicacao_cortada', () => {
-    const r = limitarCatalogoDoProduto({ ...produto, aplicacao: 'x'.repeat(2500) }, LIMITES_CATALOGO_HUB);
-    expect(r.payload.aplicacao).toHaveLength(2000);
+  it('aplicação acima de 20.000 é cortada com aviso aplicacao_cortada', () => {
+    const r = limitarCatalogoDoProduto({ ...produto, aplicacao: 'x'.repeat(20_001) }, LIMITES_CATALOGO_HUB);
+    expect(r.payload.aplicacao).toHaveLength(20_000);
     expect(r.avisos.map((a) => [a.codigo, a.campo])).toEqual([['aplicacao_cortada', 'aplicacao']]);
   });
 
-  it('referência fora do limite é descartada sozinha; acima de 3 corta com aviso', () => {
+  it('o corte de aplicação não deixa metade de um caractere no JSON do banco', () => {
+    const prefixo = 'a'.repeat(19_999) + '😀';
+    const inteiro = limitarCatalogoDoProduto({ ...produto, aplicacao: prefixo }, LIMITES_CATALOGO_ERP);
+    expect(inteiro.payload.aplicacao).toBe(prefixo);
+    expect(inteiro.avisos).toEqual([]);
+    const r = limitarCatalogoDoProduto({ ...produto, aplicacao: prefixo + '😀' }, LIMITES_CATALOGO_ERP);
+    expect(r.payload.aplicacao).toBe(prefixo);
+    expect(r.avisos.map((a) => a.codigo)).toEqual(['aplicacao_cortada']);
+  });
+
+  it('referência fora do limite é descartada sozinha; acima de 32 corta com aviso', () => {
     const r = limitarCatalogoDoProduto(
-      { ...produto, referencias: [ref('1'), ref('x'.repeat(31)), ref('2', 'm'.repeat(121)), ref('  '), ref('3'), ref('4'), ref('5')] },
+      { ...produto, referencias: [ref('1'), ref('x'.repeat(31)), ref('2', 'm'.repeat(121)), ref('  '), ...Array.from({ length: 32 }, (_, i) => ref(String(i + 3)))] },
       LIMITES_CATALOGO_HUB,
     );
-    expect(r.payload.referencias).toEqual([ref('1'), ref('3'), ref('4')]);
+    expect(r.payload.referencias).toEqual([ref('1'), ...Array.from({ length: 31 }, (_, i) => ref(String(i + 3)))]);
     expect(r.avisos.map((a) => [a.codigo, a.campo])).toEqual([
       ['referencia_descartada', 'referencias[1]'],
       ['referencia_descartada', 'referencias[2]'],
@@ -144,12 +154,12 @@ describe('limitarCatalogoDoProduto (RN-CAT-09/11 do FDV: corta pelo teto de neg�
   });
 
   it('o aviso não leva o valor do campo', () => {
-    const r = limitarCatalogoDoProduto({ ...produto, aplicacao: 'SEGREDO'.repeat(400), referencias: [ref('SEGREDO'.repeat(5))] }, LIMITES_CATALOGO_ERP);
+    const r = limitarCatalogoDoProduto({ ...produto, aplicacao: 'SEGREDO'.repeat(3000), referencias: [ref('SEGREDO'.repeat(5))] }, LIMITES_CATALOGO_ERP);
     for (const a of r.avisos) expect(a.mensagem).not.toContain('SEGREDO');
   });
 
   it('função pura: não altera a entrada', () => {
-    const p = { ...produto, aplicacao: 'x'.repeat(2001), referencias: [ref('1'), ref('2'), ref('3'), ref('4')], oferece_junto: ['A', 'B', 'C', 'D', 'E', 'F'] };
+    const p = { ...produto, aplicacao: 'x'.repeat(20_001), referencias: [ref('1'), ref('2'), ref('3'), ref('4')], oferece_junto: ['A', 'B', 'C', 'D', 'E', 'F'] };
     const copia = structuredClone(p);
     limitarCatalogoDoProduto(p, LIMITES_CATALOGO_ERP);
     expect(p).toEqual(copia);

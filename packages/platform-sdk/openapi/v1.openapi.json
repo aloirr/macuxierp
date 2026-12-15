@@ -2842,7 +2842,7 @@
       "ProdutoEntrada": {
         "properties": {
           "aplicacao": {
-            "maxLength": 20000,
+            "maxLength": 40000,
             "type": [
               "string",
               "null"
@@ -3029,7 +3029,7 @@
               ],
               "type": "object"
             },
-            "maxItems": 10,
+            "maxItems": 64,
             "type": [
               "array",
               "null"
@@ -3069,6 +3069,10 @@
           "unidade"
         ],
         "type": "object",
+        "x-macuxi-limites-catalogo": {
+          "aplicacao": 20000,
+          "referencias": 32
+        },
         "x-macuxi-obrigatorio-mvp": true
       },
       "QueryListaDelta": {

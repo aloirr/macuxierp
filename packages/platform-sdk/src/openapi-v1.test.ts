@@ -219,6 +219,9 @@ describe('T-0168 Fase 1D — OpenAPI 3.1.0 determinístico (ADR 0027 §8, RF-INF
     const propsProduto = doc.components.schemas.ProdutoEntrada?.properties as Record<string, Record<string, unknown>>;
     expect(propsProduto.nome?.['x-macuxi-obrigatorio-mvp']).toBe(true);
     expect(propsProduto.nome?.maxLength).toBe(200);
+    expect(doc.components.schemas.ProdutoEntrada?.['x-macuxi-limites-catalogo']).toEqual({ aplicacao: 20_000, referencias: 32 });
+    expect(propsProduto.aplicacao?.maxLength).toBe(40_000);
+    expect(propsProduto.referencias?.maxItems).toBe(64);
     expect(propsProduto.marca?.maxLength).toBe(80);
     expect(propsProduto.desconto_maximo_pct?.['x-macuxi-obrigatorio-mvp']).toBe(false);
     expect(propsProduto.etiquetas?.['x-macuxi-obrigatorio-mvp']).toBe(false);
