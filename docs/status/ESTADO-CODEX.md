@@ -1,6 +1,12 @@
 # Estado para continuar no Codex (gerente de projetos)
 
-Atualizado em **14/12/2026 20h33 (Manaus, UTC−4)**.
+Atualizado em **15/12/2026 10h46 (Manaus, UTC−4)**.
+
+## Thathyany e catálogo em revisão
+
+No ERP, a revisão abrange a carga, a edição e o retorno dos produtos, o contrato da API e a migração `0157`. O ensaio local com o simulador, o ERP e o FDV usou 56.492 registros de demonstração. Integrar depois do FDV. Conferir no contrato do ERP a capacidade de gravação antes de liberar o simulador.
+
+Alexandre aprovou as telas e os PDFs. O teto é de 32 referências por produto e 20.000 caracteres de aplicação, respeitados os limites menores de cada empresa. Aguardar o CI, os Guardiões e a aprovação de cada commit antes do merge. Testes em aparelhos e publicação ficam fora desta etapa.
 
 ## Macuxi ERP `v0.3.88` + Mail `v0.3.88` — EM PRODUÇÃO na VM `macuxi`
 
