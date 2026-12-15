@@ -68,10 +68,10 @@ describe('T-0146 produto com catálogo', () => {
 
   it('RN-CAD-20: acima dos tetos do Hub corta e avisa sem o valor', () => {
     const { produto, avisos } = mapearProduto({
-      ...base, aplicacao: 'x'.repeat(2500), referencias: [1, 2, 3, 4].map((n) => ({ codigo: `R${n}` })), oferece_junto: ['a', 'b', 'c', 'd', 'e', 'f'],
+      ...base, aplicacao: 'x'.repeat(20_001), referencias: Array.from({ length: 33 }, (_, n) => ({ codigo: `R${n}` })), oferece_junto: ['a', 'b', 'c', 'd', 'e', 'f'],
     }, EM);
-    expect((produto.payload.aplicacao as string).length).toBe(2000);
-    expect(produto.payload.referencias).toHaveLength(3);
+    expect((produto.payload.aplicacao as string).length).toBe(20_000);
+    expect(produto.payload.referencias).toHaveLength(32);
     expect(produto.payload.oferece_junto).toEqual(['a', 'b', 'c', 'd', 'e']);
     expect(avisos.map((a) => a.codigo).sort()).toEqual(['aplicacao_cortada', 'oferece_junto_cortado', 'referencias_cortadas']);
     expect(JSON.stringify(avisos)).not.toContain('xxxx');
