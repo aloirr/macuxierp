@@ -1,5 +1,6 @@
 import { ENTIDADES_CARGA, ENTIDADES_IGNORADAS, type EntidadeCarga } from '../../contracts';
 import { EXTERNAL_ID_MAX, LIMITE_CODIGO_FORMA_PAGAMENTO } from '@macuxierp/platform-sdk/hub-v1';
+import { LIMITES_CATALOGO } from '../catalogo';
 
 /**
  * Layout dos 8 arquivos da carga (T-0058: condições de pagamento e cliente com endereço são um arquivo cada) (docs/desenho/T-0026.md, seção 3; D1 e D2). `usadas` = colunas do kit lidas mais as
@@ -13,6 +14,11 @@ export interface LayoutArquivo {
 }
 
 const ign = (s: string) => s.split(' ');
+
+/** RN-CAD-19: modelo CSV, leitor e adaptador do lote compartilham as mesmas posições. */
+export const COLUNAS_REFERENCIAS = Array.from({ length: LIMITES_CATALOGO.referencias }, (_, i) => ({
+  codigo: `referencia_${i + 1}`, marca_codigo: `marca_referencia_codigo_${i + 1}`, marca: `marca_referencia_${i + 1}`,
+}));
 
 export const LAYOUT: Readonly<Record<EntidadeCarga, LayoutArquivo>> = {
   filial: {
@@ -37,11 +43,10 @@ export const LAYOUT: Readonly<Record<EntidadeCarga, LayoutArquivo>> = {
   },
   produto: {
     obrigatorias: ign('external_id sku nome unidade'),
-    usadas: ign(
-      'external_id sku nome unidade ativo ean marca custo_cents desconto_maximo_pct ncm cest origem grupo_tributacao producao_propria ' +
-        'marca_codigo aplicacao catalogo_no_external_id referencia_1 marca_referencia_codigo_1 marca_referencia_1 referencia_2 ' +
-        'marca_referencia_codigo_2 marca_referencia_2 referencia_3 marca_referencia_codigo_3 marca_referencia_3',
-    ),
+    usadas: [
+      ...ign('external_id sku nome unidade ativo ean marca custo_cents desconto_maximo_pct ncm cest origem grupo_tributacao producao_propria marca_codigo aplicacao catalogo_no_external_id'),
+      ...COLUNAS_REFERENCIAS.flatMap(({ codigo, marca_codigo, marca }) => [codigo, marca_codigo, marca]),
+    ],
     ignoradas: ign(
       'alterado_em categoria embalagem_medida embalagem_quantidade preco_venda_cents',
     ),

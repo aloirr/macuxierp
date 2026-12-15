@@ -65,7 +65,7 @@ import {
   type RespostaSinal,
 } from '@macuxierp/platform-sdk/hub-v1';
 import { z } from 'zod';
-import { Contato, NIVEL_MAXIMO_CATALOGO, type EntidadeCarga } from '../contracts';
+import { Contato, NIVEL_MAXIMO_CATALOGO, ProdutoAtualizacao, type EntidadeCarga } from '../contracts';
 import {
   CODIGO_UF,
   LIMITE_SEGMENTO_ARVORE_CATALOGO,
@@ -82,6 +82,7 @@ import {
   resolverMunicipio,
   resultadoDoLoteRest,
   validarCaixaMaster,
+  validarCatalogoDoProduto,
   validarCondicaoPagamento,
   validarDocumentoCliente,
   validarFilial,
@@ -127,7 +128,7 @@ import {
 } from './eventos';
 import type { Repositorios, TabelaChave } from './portas';
 import { repositoriosSql } from './sql';
-import { dataIso, erroDeViolacoes, violacaoExternalId } from './util';
+import { dataIso, erroDeViolacoes, exigir, violacaoExternalId } from './util';
 import { agregadoEstoque } from './uuid';
 
 export interface DependenciasRotasApiRest {
@@ -348,6 +349,21 @@ function extrairPrevisaoEstoqueRest(corpo: Dict): {
   return dados;
 }
 
+const CatalogoProdutoRest = ProdutoAtualizacao.pick({ marca_codigo: true, aplicacao: true }).extend({
+  referencias: ProdutoAtualizacao.shape.referencias.nullable(),
+});
+
+/** RN-CAD-19: a escrita unitária recusa o excesso antes de passar pelo adaptador de lote, que corta com aviso. */
+function extrairCatalogoRest(corpo: Dict) {
+  const r = CatalogoProdutoRest.safeParse(corpo);
+  if (!r.success) {
+    throw erros.validacao(Object.fromEntries(r.error.issues.map((i) => [i.path.join('.'), 'Valor fora do formato do contrato.'])));
+  }
+  exigir(validarCatalogoDoProduto(r.data));
+  const { referencias, ...campos } = r.data;
+  return referencias === undefined ? campos : { ...campos, referencias: referencias ?? [] };
+}
+
 function extrairSimilaresRest(corpo: Dict): string[] | undefined {
   if (corpo.similares === undefined) return undefined;
   if (corpo.similares === null) return [];
@@ -505,6 +521,7 @@ function normalizarEntradaUnitaria(recurso: RecursoCadastroRest, bruto: Dict, ex
     if (out.nome === undefined && typeof out.razao_social === 'string') out.nome = out.razao_social;
     if (out.codigo === undefined && typeof out.external_id === 'string') out.codigo = out.external_id.slice(0, 20);
   } else if (recurso === 'produtos') {
+    Object.assign(out, extrairCatalogoRest(bruto));
     if (out.sku === undefined && typeof out.codigo === 'string') out.sku = out.codigo;
     if (out.nome === undefined && typeof out.descricao === 'string') out.nome = out.descricao;
   } else if (recurso === 'estoque') {
@@ -1087,6 +1104,7 @@ async function atualizarExistentePorUuid(
     case 'produtos': {
       const atual = await r.produtos.obter(existente.id);
       if (!atual) throw erros.naoEncontrado('Produto');
+      const catalogo = extrairCatalogoRest(corpo);
       const codigo = typeof corpo.codigo === 'string' ? corpo.codigo : typeof corpo.sku === 'string' ? corpo.sku : undefined;
       const descricao = typeof corpo.descricao === 'string' ? corpo.descricao : typeof corpo.nome === 'string' ? corpo.nome : undefined;
       const unidade = typeof corpo.unidade_comercial === 'string'
@@ -1190,12 +1208,11 @@ async function atualizarExistentePorUuid(
         ...(cmQtd !== undefined ? { caixa_master_quantidade: cmQtd } : {}),
         ...(cmEan !== undefined ? { caixa_master_ean: cmEan } : {}),
         ...(corpo.marca !== undefined ? { marca: corpo.marca } : {}),
-        ...(corpo.marca_codigo !== undefined ? { marca_codigo: corpo.marca_codigo } : {}),
+        ...catalogo,
         ...(descMaxPct !== undefined ? { desconto_maximo_pct: descMaxPct } : {}),
         ...(etiquetas !== undefined ? { etiquetas } : {}),
         ...(ncm !== undefined ? { ncm } : {}),
         ...(cest !== undefined ? { cest } : {}),
-        ...(corpo.aplicacao !== undefined ? { aplicacao: corpo.aplicacao } : {}),
         ...(catalogoNoId !== undefined ? { catalogo_no_id: catalogoNoId } : {}),
       };
       const similares = extrairSimilaresRest(corpo);
