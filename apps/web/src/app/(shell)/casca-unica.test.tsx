@@ -82,6 +82,20 @@ describe('Casca única unificada (BKO e Superadmin na mesma raiz /)', () => {
     expect(achar(raiz, 'SinoTopo')).toHaveLength(1);
     expect(renderToStaticMarkup(raiz as never)).not.toContain('Plataforma');
   });
+  it.each([
+    ['superadmin', ['plataforma.notificacoes'], true],
+    ['administrador', [], false],
+    ['consulta_equipe', ['plataforma.notificacoes'], false],
+  ] as const)('sino do portal respeita o menu e a autorização de %s, sem usar o sino da empresa', async (perfil, permissoes, liberado) => {
+    ctx.refresh = false;
+    const raiz = await Casca({ children: null, plataforma: { filtro: { perfil, permissoes } } });
+    const html = renderToStaticMarkup(raiz as never);
+    expect(achar(raiz, 'SinoTopo')).toHaveLength(0);
+    expect(html.includes('aria-label="Comunicados da plataforma"')).toBe(liberado);
+    if (liberado) expect(html).toContain('href="/plataforma/notificacoes"');
+    expect(html).not.toContain('mx-sino-ponto');
+  });
+
   it('Superadmin na raiz "/" com empresa ativa: Casca única mostra módulos da empresa ativa + Plataforma (links diretos) e oculta SinoTopo', async () => {
     ctx.refresh = false;
     ctx.tokenConfig = 'tok-sa';

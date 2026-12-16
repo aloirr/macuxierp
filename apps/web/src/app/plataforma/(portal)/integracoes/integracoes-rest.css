@@ -98,6 +98,10 @@
   white-space: nowrap;
 }
 
+.tipo-integracao-rest {
+  white-space: nowrap;
+}
+
 .sistema-nome-rest {
   font-weight: var(--mx-peso-rotulo-campo);
   color: var(--mx-cor-azul-noite);
@@ -673,7 +677,7 @@ table.tabela-dlq {
     left: auto;
     z-index: auto;
     width: auto;
-    min-width: 11rem;
+    min-width: clamp(7rem, calc(100vw - 15.5rem), 11rem);
     max-width: none;
     border-right: 0;
   }
@@ -685,6 +689,17 @@ table.tabela-dlq {
   .cartao-tabela > .tabela-rolavel.tabela-integracoes-rest tbody tr:nth-child(even) td:first-child,
   .cartao-tabela > .tabela-rolavel.tabela-integracoes-rest tbody tr:hover td:first-child {
     background: transparent;
+  }
+  .tabela-integracoes-rest .sistema-nome-rest,
+  .tabela-integracoes-rest .tipo-integracao-rest {
+    display: block;
+    max-width: 7rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .tabela-integracoes-rest .tipo-integracao-rest {
+    width: clamp(4rem, calc(100vw - 19.5rem), 6rem);
+    overflow-wrap: normal;
   }
   .cartao-tabela > .tabela-rolavel.tabela-integracoes-rest th:not(:first-child),
   .cartao-tabela > .tabela-rolavel.tabela-integracoes-rest td:not(:first-child) {
