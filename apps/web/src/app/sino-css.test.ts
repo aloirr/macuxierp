@@ -5,8 +5,8 @@ import { describe, expect, it } from 'vitest';
 const css = readFileSync(join(__dirname, 'globals.css'), 'utf8');
 
 describe('T-0163: links do sino (globals.css)', () => {
-  it('o link do topo exclui o painel do sino (sem sublinhado herdado)', () => {
-    expect(css).toMatch(/\.topo a:not\(\.mx-notif-painel a\) \{[^}]*text-decoration: underline;/);
+  it('o link do topo exclui o painel e o atalho do sino (sem sublinhado herdado)', () => {
+    expect(css).toMatch(/\.topo a:not\(\.mx-notif-painel a, \.mx-sino\) \{[^}]*text-decoration: underline;/);
     expect(css).not.toMatch(/\.topo a \{[^}]*underline/);
   });
   it('nenhuma regra do shell sublinha ou recolore link do sino; o rodapé segue o pacote', () => {

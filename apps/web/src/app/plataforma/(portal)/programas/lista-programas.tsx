@@ -200,7 +200,6 @@ export function ListaProgramas({
           />
         </div>
       </div>
-      <ResultadoAcao resultado={resultado} chave={chaveResultado} />
       <div className="cartao-tabela">
         <div className="tabela-rolavel tabela-programas com-sinal-rolagem legenda-so-leitor acoes-direita cabeca-acoes-so-leitor">
           <TabelaDensa
@@ -219,6 +218,7 @@ export function ListaProgramas({
           </button>
         )}
         <BotaoAtualizar desabilitado={pendente} />
+        <ResultadoAcao resultado={resultado} chave={chaveResultado} />
       </div>
       {form && (
         <Dialogo

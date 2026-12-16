@@ -1,8 +1,9 @@
 import { CODIGO_TROCAR_SENHA, codigoDaEmpresa, ROTULOS_PERFIL, type EuResposta, type ResumoEmpresaPlataforma } from '@macuxierp/platform-sdk';
-import { SeloPlataforma } from '@macuxierp/ui';
+import { IconeSino, SeloPlataforma } from '@macuxierp/ui';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { Suspense, type CSSProperties, type ReactNode } from 'react';
+import { ehAdministrador } from '@/lib/config/acesso';
 import { euPlataforma } from '@/lib/config/api';
 import { ConfigNaoAutenticado, ConfigSemPermissao, ErroPlataforma } from '@/lib/config/erros';
 import type { FiltroPlataforma } from '@/lib/config/menu-config';
@@ -169,6 +170,10 @@ export async function Casca({ children, plataforma }: { children: ReactNode; pla
   const modoNav = dadosPlataforma ? 'portal' : 'bko';
   const ehSessaoSuporte = ehSuperadminEfemero || (eu as { suporte?: boolean } | null)?.suporte === true;
   const mostrarSino = Boolean(eu) && !ehSessaoSuporte;
+  // O operador abre os próprios comunicados da Plataforma. Nunca lê nem marca avisos da empresa.
+  const publicacoes = ehSuperadminEfemero && dadosPlataforma && ehAdministrador(dadosPlataforma.filtro.perfil, dadosPlataforma.filtro.matriz)
+    ? grupos.find((g) => g.id === 'plataforma')?.entradas?.find((item) => item.chave === 'notificacoes')
+    : undefined;
   const mostrarTrocarFilial = Boolean(eu && eu.filiais.length > 1 && !ehSuperadminEfemero);
 
   const nomeUsuario = ehSuperadminEfemero
@@ -193,6 +198,13 @@ export async function Casca({ children, plataforma }: { children: ReactNode; pla
         {mostrarTrocarFilial && <a className="so-largo" href="/filial">Trocar filial</a>}
         <span className="espaco" />
         {mostrarSino && <SinoTopo fuso={fuso} />}
+        {publicacoes && (
+          <div className="mx-sino-caixa">
+            <a href={publicacoes.href} className="mx-sino" aria-label="Comunicados da plataforma" title="Comunicados da plataforma">
+              <IconeSino />
+            </a>
+          </div>
+        )}
         <BotaoAjuda />
         <MenuUsuario
           nome={nomeUsuario}

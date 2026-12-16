@@ -112,7 +112,7 @@ describe('T-0168 Fase 4: PainelIntegracoesRest (Plataforma › Integração)', (
       'Código',
       'Chave',
       'Último contato',
-      'Situação',
+      'Situação da chave',
       'Ações',
     ]);
     expect(html).toContain('Macuxi FDV');
@@ -121,6 +121,7 @@ describe('T-0168 Fase 4: PainelIntegracoesRest (Plataforma › Integração)', (
     expect(html).toContain('Somente leitura');
     // Linha ativa em texto limpo (sem badge verde decorativo); revogada com selo vermelho
     expect(html).toContain('<span class="situacao-ativa-texto">Ativa</span>');
+    expect(html).toMatch(/class="tabela-rolavel [^"]*com-acoes [^"]*tabela-integracoes-rest"/);
     expect(html).not.toContain('selo-ativo');
     expect(html).toContain('<span class="selo selo-inativo">Revogada</span>');
     expect(html).toContain('mk_live_AbCd1234••••••••');

@@ -32,12 +32,8 @@ import { RevogarIntegracao } from './revogar-integracao';
 /**
  * Painel principal da tela `Plataforma › Integração` (Simulação Enxuta v4 — API REST v1 e Webhooks).
  *
- * - Tabela Padrão Modelo 1 (Corporativo Denso): 7 colunas (Sistema, Tipo, Código, Chave, Último contato,
- *   Situação, Ações), 1 dado por coluna, selo apenas na exceção (linha ativa em texto limpo "Ativa").
- * - Coluna Ações (manual `botao-acoes.md`): 1 botão secundário à vista (`Endpoints`, modal único de gestão) + `Ações ▾`
- *   (Testar, Trocar chave e Revogar em vermelho por último depois do separador).
- * - Barra única no rodapé da página: apenas `+ Nova integração` (único botão primário da tela).
- *   URL base + Copiar e `Baixar Guia da API (PDF)` ficam exclusivamente dentro do modal `Endpoints`.
+ * Situação se refere à chave. A consulta atualiza o cadastro sem sondar o sistema externo.
+ * As ações da linha ficam em um único menu, com Revogar por último.
  */
 export function PainelIntegracoesRest({
   empresaId,
@@ -101,23 +97,27 @@ export function PainelIntegracoesRest({
     router.refresh();
   };
 
-  const testarCredencial = (cred: CredencialApiRestComWebhooks) => {
+  const consultarSituacao = (cred: CredencialApiRestComWebhooks) => {
     iniciar(async () => {
       const r = await lerCredenciaisApiRestAcao(empresaId);
       if (!r.ok) {
-        mostrarPagina(resultadoErro(r.erro || 'Não foi possível validar a conexão agora.'));
+        mostrarPagina(resultadoErro(r.erro || 'Não foi possível consultar a chave agora.'));
         return;
       }
       setCredenciais(r.valor.itens);
       const atualizada = r.valor.itens.find((c) => c.id === cred.id);
-      if (!atualizada || !atualizada.ativo) {
-        mostrarPagina(resultadoErro(`${cred.nome}: credencial revogada ou inativa.`));
+      if (!atualizada) {
+        mostrarPagina(resultadoErro(`${cred.nome} · Integração não encontrada.`));
         return;
       }
-      const textoUso = atualizada.ultimo_uso_em
-        ? `${cred.nome}: conexão ativa · último contato em ${formatarInstanteApiRest(atualizada.ultimo_uso_em, fuso)}.`
-        : `${cred.nome}: chave ativa e pronta para uso · nenhuma chamada recebida ainda.`;
-      mostrarPagina(resultadoSucesso(textoUso));
+      const contato = atualizada.ultimo_uso_em
+        ? `Último contato em ${formatarInstanteApiRest(atualizada.ultimo_uso_em, fuso)}.`
+        : 'Nenhum contato registrado.';
+      const situacao = situacaoCredencialApiRest(atualizada);
+      mostrarPagina({
+        tom: 'aviso',
+        texto: `${atualizada.nome} · Chave ${situacao.rotulo.toLowerCase()}. ${contato} A conexão atual não foi testada.`,
+      });
     });
   };
 
@@ -155,14 +155,26 @@ export function PainelIntegracoesRest({
     }
   };
 
+  const acaoCopiarChave = (cred: CredencialApiRestComWebhooks) => {
+    if (!podeEditar || !cred.ativo || cred.revogada_em || !cred.pode_copiar) return undefined;
+    return () => {
+      setEndpointsAlvoId(null);
+      setCopiarAlvo(cred);
+    };
+  };
+
   const acoesDaLinha = (cred: CredencialApiRestComWebhooks): AcaoMenu[] => {
     if (!cred.ativo) return [];
     const itens: AcaoMenu[] = [];
+    const copiar = acaoCopiarChave(cred);
+    if (copiar) {
+      itens.push({ chave: 'copiar-chave', rotulo: 'Copiar chave', desabilitado: pendente, aoAcionar: copiar });
+    }
     itens.push({
-      chave: 'testar',
-      rotulo: 'Testar',
+      chave: 'consultar-situacao',
+      rotulo: 'Consultar situação',
       desabilitado: pendente,
-      aoAcionar: () => testarCredencial(cred),
+      aoAcionar: () => consultarSituacao(cred),
     });
     if (podeEditar) {
       itens.push({
@@ -193,7 +205,7 @@ export function PainelIntegracoesRest({
     {
       id: 'tipo',
       titulo: 'Tipo',
-      celula: (c) => <span className="sem-quebra">{tipoIntegracaoApiRest(c)}</span>,
+      celula: (c) => <span className="tipo-integracao-rest">{tipoIntegracaoApiRest(c)}</span>,
     },
     {
       id: 'codigo',
@@ -212,7 +224,7 @@ export function PainelIntegracoesRest({
     },
     {
       id: 'situacao',
-      titulo: 'Situação',
+      titulo: 'Situação da chave',
       celula: (c) => {
         const st = situacaoCredencialApiRest(c);
         return st.mostrarSelo && st.classeSelo ? (
@@ -281,7 +293,7 @@ export function PainelIntegracoesRest({
       </div>
 
       <div className="cartao-tabela">
-        <div className="tabela-rolavel com-sinal-rolagem legenda-so-leitor cabeca-acoes-so-leitor tabela-integracoes-rest">
+        <div className="tabela-rolavel com-acoes com-sinal-rolagem legenda-so-leitor cabeca-acoes-so-leitor tabela-integracoes-rest">
           <TabelaDensa
             colunas={colunas}
             linhas={visiveis}
@@ -348,15 +360,7 @@ export function PainelIntegracoesRest({
             setEndpointsAlvoId(null);
             setWebhooksAlvoId(alvoId);
           }}
-          aoCopiarChave={
-            podeEditar && endpointsAlvo.ativo && endpointsAlvo.pode_copiar
-              ? () => {
-                  const alvo = endpointsAlvo;
-                  setEndpointsAlvoId(null);
-                  setCopiarAlvo(alvo);
-                }
-              : undefined
-          }
+          aoCopiarChave={acaoCopiarChave(endpointsAlvo)}
           aoFechar={() => setEndpointsAlvoId(null)}
         />
       )}

@@ -43,6 +43,12 @@ describe('ListaProgramas (REP aprovado / T-0173)', () => {
     expect(html.indexOf('+ Novo')).toBeLessThan(html.indexOf('>Atualizar</button>'));
   });
 
+  it.each([true, false])('mantém a tabela logo após a busca e o retorno das ações no rodapé (gestão %s)', (podeGerir) => {
+    const html = renderToStaticMarkup(<ListaProgramas programas={[SIMULADOR]} podeGerir={podeGerir} />);
+    expect(html).toMatch(/aria-label="Buscar programa"[^>]*><\/div><\/div><div class="cartao-tabela">/);
+    expect(html).toMatch(/data-botao-atualizar[^>]*>Atualizar<\/button><div[^>]*data-resultado-acao/);
+  });
+
   it('para membro somente leitura (podeGerir=false), exibe menu Ações ▾ e Atualizar no rodapé, ocultando + Novo e ações de escrita', () => {
     const html = renderToStaticMarkup(<ListaProgramas programas={[SIMULADOR]} podeGerir={false} />);
     expect(html).toContain('aria-haspopup="menu"');

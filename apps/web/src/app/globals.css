@@ -60,7 +60,7 @@ a { color: var(--mx-cor-azul-noite); }
 .trilha-tela a { text-decoration: underline; } /* um só padrão (BKO e Plataforma): ancestral é link, a tela atual é texto */
 .trilha-tela [aria-current='page'] { overflow: hidden; text-overflow: ellipsis; font-weight: var(--mx-peso-medio); }
 /* T-0163: o painel do sino (vidro, dentro do topo) não herda o link do topo: cor e sublinhado vêm do packages/ui. */
-.topo a:not(.mx-notif-painel a) { color: var(--mx-cor-borda-cinza); text-decoration: underline; }
+.topo a:not(.mx-notif-painel a, .mx-sino) { color: var(--mx-cor-borda-cinza); text-decoration: underline; }
 .lateral { --menu-item-altura: 32px; /* padrão do FDV; sem token no packages/ui (pedido ao designer-ux), 44 px só no celular */ background: var(--mx-cor-grafite); color: var(--mx-cor-branco); padding: 16px 0; }
 .lateral h2 { font-size: var(--mx-tamanho-rotulo-menu); font-weight: var(--mx-peso-rotulo-pequeno); text-transform: uppercase; letter-spacing: .06em; color: var(--mx-cor-sol-claro); margin: 0 20px 4px; }
 .lateral ul { list-style: none; margin: 0; padding: 0; }
