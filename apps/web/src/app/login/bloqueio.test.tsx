@@ -7,7 +7,7 @@ import { contaBloqueada, entrouComTemporaria, sinalDeBloqueioNaResposta } from '
 import { VisaoLogin } from './formulario';
 
 vi.mock('./entrar', () => ({ entrarAction: vi.fn() }));
-vi.mock('./esqueci', () => ({ pedirEsqueciAction: vi.fn() }));
+vi.mock('./esqueci', () => ({ consultarEsqueciAction: vi.fn(), pedirEsqueciAction: vi.fn() }));
 
 const valores = { email: 'usuario@exemplo.com.br', senha: '' };
 
@@ -63,7 +63,8 @@ describe('T-0111: conta bloqueada na tela de entrada', () => {
     const h = renderToStaticMarkup(<EsqueciSenha emailInicial="usuario@exemplo.com.br" aoVoltar={() => undefined} />);
     expect(h).not.toMatch(/empresa|código/i);
     expect(h).toContain('value="usuario@exemplo.com.br"');
-    expect(h).toContain('Enviar senha temporária');
+    expect(h).toMatch(/<button[^>]*type="submit"[^>]*>Continuar<\/button>/);
+    expect(h).not.toContain('Enviar senha temporária');
     expect(h).toContain('Voltar para entrar');
     const fonte = readFileSync(new URL('./formulario.tsx', import.meta.url), 'utf8');
     expect(fonte).not.toMatch(/localStorage|sessionStorage|searchParams|router\.(push|replace)|\?email=/);
