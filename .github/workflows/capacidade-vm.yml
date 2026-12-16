@@ -5,7 +5,7 @@ on:
     inputs:
       consulta:
         type: choice
-        description: Apenas corrigir-mail grava a integração e reativa o webhook. Superadmin e Mail têm auditoria.
+        description: corrigir-mail recupera o Mail. emitir-arturo cria uma única chave de envio restrita no Resend.
         default: capacidade
         options:
           - capacidade
@@ -13,9 +13,10 @@ on:
           - superadmin
           - verificar-mail
           - corrigir-mail
+          - emitir-arturo
       destinatario:
         type: string
-        description: Chave pública age para cifrar o relatório
+        description: Pública age para o relatório ou AE1 público do fluxo do BAP em emitir-arturo. Nunca informe segredos.
         required: true
 
 permissions:
@@ -51,20 +52,26 @@ jobs:
           DESTINATARIO: ${{ inputs.destinatario }}
         run: |
           set -euo pipefail
-          [[ "$DESTINATARIO" =~ ^age1[a-z0-9]+$ ]]
           case "$CONSULTA" in
             capacidade|'') coletor=capacidade.py; arquivo=capacidade.json.age; nome=capacidade-vm ;;
             email) coletor=diagnostico_email.py; arquivo=diagnostico-email.json.age; nome=diagnostico-email ;;
             superadmin) coletor=superadmin_mascarado.py; arquivo=superadmin.json.age; nome=superadmin-mascarado ;;
             verificar-mail|corrigir-mail) coletor=operacao_mail.py; arquivo=mail.json.age; nome=mail-institucional ;;
+            emitir-arturo) coletor=operacao_arturo.py; arquivo=remessa.rsa; nome=arturo ;;
             *) exit 2 ;;
           esac
+          if [[ "$coletor" == operacao_arturo.py ]]; then
+            python3 -I -B .github/scripts/emitir_arturo.py montar "$DESTINATARIO" > ".github/scripts/$coletor"
+          else
+            [[ "$DESTINATARIO" =~ ^age1[a-z0-9]+$ ]]
+          fi
           if [[ "$coletor" == operacao_mail.py ]]; then
             # Só fontes versionadas e a seleção fechada, sem credenciais da VM neste passo.
             python3 -I -B .github/scripts/recuperar_mail.py "$CONSULTA" > ".github/scripts/$coletor"
           fi
           test -s ".github/scripts/$coletor"
           printf 'coletor=%s\narquivo=%s\nnome=%s\n' "$coletor" "$arquivo" "$nome" >> "$GITHUB_OUTPUT"
+          if [[ "$coletor" == operacao_arturo.py ]]; then exit 0; fi
           cd "$RUNNER_TEMP"
           curl -fsSL --proto '=https' --max-time 60 \
             https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz -o age.tar.gz
@@ -72,7 +79,8 @@ jobs:
           tar -xzf age.tar.gz age/age
           age/age -r "$DESTINATARIO" </dev/null >/dev/null
 
-      - name: Executar a operação selecionada e cifrar no runner
+      - name: Executar a operação fixa e guardar apenas a saída cifrada
+        id: executar
         shell: bash
         env:
           COLETOR: ${{ steps.validar.outputs.coletor }}
@@ -110,17 +118,24 @@ jobs:
           fi
           unset CONHECIDOS
           GITHUB_STEP_SUMMARY=/dev/null bash .github/scripts/chave-host.sh "$pasta/host" capacidade "$pasta/known_hosts" >/dev/null
+          guardar() {
+            if [[ "$COLETOR" == operacao_arturo.py ]]; then
+              python3 -I -B .github/scripts/emitir_arturo.py guardar "$RUNNER_TEMP/$ARQUIVO" >> "$GITHUB_OUTPUT"
+            else
+              "$RUNNER_TEMP/age/age" -r "$DESTINATARIO" -o "$RUNNER_TEMP/$ARQUIVO"
+            fi
+          }
           ssh -F /dev/null -T -i "$pasta/id" -o BatchMode=yes -o IdentitiesOnly=yes \
             -o StrictHostKeyChecking=yes -o HostKeyAlias=macuxierp-prod -o HostKeyAlgorithms=ssh-ed25519 \
             -o UserKnownHostsFile="$pasta/known_hosts" -o ConnectTimeout=20 -o ForwardAgent=no \
             "$USUARIO@$HOST" 'python3 -I -B -' < ".github/scripts/$COLETOR" 2>/dev/null |
-            "$RUNNER_TEMP/age/age" -r "$DESTINATARIO" -o "$RUNNER_TEMP/$ARQUIVO"
+            guardar
 
-      - name: Guardar somente o relatório cifrado por um dia
+      - name: Guardar o relatório cifrado ou a remessa do Arturo por um dia
         if: ${{ success() || (failure() && steps.validar.outputs.coletor == 'operacao_mail.py') }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: ${{ steps.validar.outputs.nome }}
+          name: ${{ steps.executar.outputs.remessa || steps.validar.outputs.nome }}
           path: ${{ runner.temp }}/${{ steps.validar.outputs.arquivo }}
           if-no-files-found: error
           retention-days: 1

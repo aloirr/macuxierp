@@ -8,16 +8,20 @@ import subprocess
 import sys
 
 
-def montar(opcao):
-    if opcao not in ('verificar-mail', 'corrigir-mail'):
-        raise ValueError
-    pasta = Path(__file__).resolve().parent
+def sdk_conferido(pasta):
     # Ambas as imagens usam Node 24. Reusar a implementação de cifra do SDK desta revisão.
     fonte = (pasta.parents[1] / 'packages/platform-sdk/src/cifra.ts').read_bytes()
     # Uma alteração fora da governança não pode introduzir código na operação.
     if hashlib.sha256(fonte).hexdigest() != 'd0163433a8ff8be6ae2231b65650f7ebcaf6978546032055f665b15fa0d0abbf':
         raise ValueError
-    sdk = fonte.decode()
+    return fonte.decode()
+
+
+def montar(opcao):
+    if opcao not in ('verificar-mail', 'corrigir-mail'):
+        raise ValueError
+    pasta = Path(__file__).resolve().parent
+    sdk = sdk_conferido(pasta)
     provedor = (pasta / 'resend-mail.mjs').read_text()
     sql = (pasta / 'caixa-mail.sql').read_text()
     print(Path(__file__).read_text())
@@ -63,14 +67,18 @@ def banco(versao=None, cifras=None):
         conferir_cifras(cifras)
         prefixo = ("\\set gravar true\n\\set versao " + versao + "\n\\set api " +
                    cifras['api'] + "\n\\set svix " + cifras['svix'] + "\n")
+    resultado = json.loads(consultar_banco(prefixo + SQL))
+    conferir_cifras(resultado, permitir_nulo=True)
+    return resultado
+
+
+def consultar_banco(consulta):
     cmd = ['docker', 'compose', '--env-file', '.env', '--env-file', 'gerados.env',
            '--env-file', 'banco.env', '--env-file', 'imagens.env', '--profile', 'ferramentas',
            'run', '--rm', '--no-deps', '--pull', 'never', '-T', 'psql', 'psql', '-X', '-w', '-qAt',
            '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=terse', '-f', '-']
     # Só aceitar o resultado depois do COMMIT confirmado pelo psql.
-    resultado = json.loads(ler(cmd, prefixo + SQL))
-    conferir_cifras(resultado, permitir_nulo=True)
-    return resultado
+    return ler(cmd, consulta)
 
 
 class Impedimento(Exception):
