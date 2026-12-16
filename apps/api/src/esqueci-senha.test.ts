@@ -95,9 +95,9 @@ class BancoSuperadminDuble implements BancoPlataformaComLogin {
   readonly sessoes: { token_hash: string; superadmin_id: string; expira_em: Date; sessao_id: string }[] = [];
   /** Força o consumo a perder a corrida (outra sessão consumiu antes). */
   perderCorrida = false;
-  /** v0.3.33: a 0092 ainda não aplicada (42883). */
+  /** A função da 0158 ainda não foi instalada (42883). */
   equipeFalha = false;
-  /** v0.3.33: `ultimo_acesso` por superadmin, como a 0092 devolve. */
+  /** Último acesso de cada superadmin na lista da equipe. */
   readonly ultimoAcesso = new Map<string, Date>();
   /** Simula a função do e-mail ainda não migrada (42883 undefined_function). */
   semFuncaoEmail = false;
@@ -152,8 +152,8 @@ class BancoSuperadminDuble implements BancoPlataformaComLogin {
           // 0110: a matriz vigente sai com a sessão
           return [{ sessao_id: s.sessao_id, superadmin_id: sa.id, nome: sa.nome, deve_trocar_senha: sa.deve_trocar_senha, expira_em: s.expira_em, perfil, permissoes: sa.matriz ?? MATRIZ_PADRAO_PLATAFORMA[perfil] }] as L[];
         }
-        case 'equipe_listar': {
-          // 0092 (v0.3.33, mockada até entrar no main): exige a sessão de superadmin, como no banco.
+        case 'equipe_listar_completo': {
+          // A 0158 exige uma sessão válida antes de listar a equipe.
           if (!this.sessaoAtual) throw Object.assign(new Error('sessão de superadmin inválida'), { code: 'MXS01' });
           if (this.equipeFalha) throw Object.assign(new Error('função inexistente'), { code: '42883' });
           // 0093: o perfil dos membros só vem quando o ator é superadmin
@@ -164,7 +164,7 @@ class BancoSuperadminDuble implements BancoPlataformaComLogin {
               id: c.id,
               nome: c.nome,
               email: c.email,
-              // a mesma ordem do CASE da 0092
+              // a mesma ordem do CASE da 0158
               situacao: !c.ativo ? 'inativo' : c.bloqueado_ate && c.bloqueado_ate > this.relogio.agora() ? 'bloqueado' : c.deve_trocar_senha ? 'troca_de_senha' : 'ativo',
               ultimo_acesso: this.ultimoAcesso.get(c.id) ?? null,
               perfil: admin ? (c.perfil ?? 'superadmin') : null,
@@ -953,10 +953,10 @@ describe('v0.3.33 (T-0140): menu Acesso, GET /v1/plataforma/equipe e as permiss�
     const r = await lerEquipe(m, cfg);
     expect(r.statusCode).toBe(403);
     expect(r.json().codigo).toBe(CODIGO_TROCAR_SENHA);
-    expect(m.plataforma.chamadas).not.toContain('equipe_listar');
+    expect(m.plataforma.chamadas.filter((nome) => nome.startsWith('equipe_listar'))).toEqual([]);
   });
 
-  it('falha do banco (0092 ausente) é 500 ERRO_INTERNO; o log não tem nome nem e-mail da equipe', async () => {
+  it('falha do banco (0158 ausente) é 500 ERRO_INTERNO; o log não tem nome nem e-mail da equipe', async () => {
     const m = await montar();
     const cfg = cookie(await login(m, EMAIL_SA, SENHA_DE_TESTE), COOKIE_CONFIG)!;
     expect((await lerEquipe(m, cfg)).statusCode).toBe(200);

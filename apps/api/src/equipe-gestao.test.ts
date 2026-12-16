@@ -94,7 +94,7 @@ const ASSUNTO_VERBO: Record<string, [string, string]> = {
   equipe_editar: ['usuarios_plataforma', 'editar'],
   equipe_enviar_senha_temporaria: ['usuarios_plataforma', 'editar'],
   equipe_situacao: ['usuarios_plataforma', 'inativar'],
-  equipe_listar: ['usuarios_plataforma', 'ver'],
+  equipe_listar_completo: ['usuarios_plataforma', 'ver'],
   equipe_auditoria: ['auditoria', 'ver'],
 };
 
@@ -191,7 +191,7 @@ class BancoEquipeDuble implements BancoPlataformaComLogin {
           this.exigirAtor();
           e.recusas.push([...p]);
           return [{}] as L[];
-        case 'equipe_listar': {
+        case 'equipe_listar_completo': {
           const a = this.exigirPar(funcao);
           return [...e.contas]
             .sort((x, y) => x.nome.localeCompare(y.nome))
@@ -473,6 +473,7 @@ describe('T-0165: PATCH /equipe/:id, situação e hierarquia (RN-CORE-53 e 54)',
       const r = await m.chamar(ADMIN, { method: 'PATCH', url: URL(caminhoEquipeComId(C.editar, ANALISTA)), payload: { nome: 'Caio Novo' } });
       if (corrida === 'rebaixado') expect([r.statusCode, r.json<{ codigo: string }>().codigo], r.body).toEqual([403, 'PERFIL_SEM_PERMISSAO']);
       else expect(r.statusCode, r.body).toBe(401);
+      expect(m.plataforma.chamadas.filter((nome) => nome.startsWith('equipe_listar'))).toEqual(['equipe_listar_completo']);
       expect(m.plataforma.conta(ANALISTA)!.nome).toBe('Caio Analista');
       expect(m.plataforma.estado.eventos).toEqual([]);
     }

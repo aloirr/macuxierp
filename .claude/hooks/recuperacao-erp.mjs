@@ -1,6 +1,6 @@
-// Prova nominal de 14/12/2026. Nunca concede verde ao main de forma geral.
-// Somente a integração indivisível das cinco correções de #1791, #1792, #1793 e #1794
-// e deste Guardião pode usar a prova. Sem troca de SHA, de lote ou de disparo por similaridade.
+// Prova nominal de 16/12/2026, exclusivamente para #49797421503.
+// Substitui a prova já consumida no PR #1795. Não altera o histórico nem a consulta geral.
+// A aprovação do PR exige o SHA integral. As 13 correções são indivisíveis.
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
@@ -8,19 +8,19 @@ const REPO = 'aloirr/macuxierp';
 const REPO_ID = 1466065813;
 const API = 'repos/' + REPO;
 const SHA40 = /^[0-9a-f]{40}$/;
-const BASE = '9097341767c119bac791657ed6ae3b5f205109dc';
-const ARVORE_BASE = '910e7ef418e574aa3a0af2748384522ae8fd2eec';
-const BRANCH = 'alexandre/guardiao-prova-erp-1791-1794';
-const ENSAIO = '9943b9f2c094860d49c44a17710577c57ed50dd8';
-const ARVORE = '0c3675d69c11142b74cdfb20b628ef29df9b1bdd';
-const VERIFICACAO = 'verificacao/erp-1791-1794-90973417';
-const RUN_CI = 49285204216;
-const SUITE_CI = 133229541836;
-const ID_COMPROVANTE = 16751073958;
-const DIGEST_COMPROVANTE = 'sha256:1a7fbad2ee6df00be9db984b2ac2a056ce80e837f2ed382c2384e4acb6e78064';
-const RUN_SUITE = 49246553398;
-const SUITE_LIBERAR = 133126167580;
-const JOB_PULADO_LIBERAR = 151515367856;
+const BASE = 'ef9ff1f2a9c298d7582c628fb6efb60af3bb51b3';
+const ARVORE_BASE = '7244e77c60b4053e0e8dc56da9417f9e23b40c12';
+const BRANCH = 'alexandre/prova-erp-49797421503';
+const ENSAIO = '0acd64b6278ca0de8c266769b4992d6eb8e2ed35';
+const ARVORE = 'dc3e75b6906cf582691a9f31e91031e36443c79c';
+const VERIFICACAO = 'verificacao/erp-49797421503-ef9ff1f2';
+const RUN_CI = 49802860350;
+const SUITE_CI = 134617969269;
+const ID_COMPROVANTE = 17004299844;
+const DIGEST_COMPROVANTE = 'sha256:59825157d460b6a89d91df7f333fa1b99ea8d5b46bbb4b01e461f69eaf3daeb3';
+const RUN_SUITE = 49797421503;
+const SUITE_LIBERAR = 134603150300;
+const JOB_PULADO_LIBERAR = 153431811866;
 const ESC = 'escopo (economia e pacotes afetados)';
 const GOV = 'governança (coord, guardiões, cache do turbo, donos)';
 const CI = '.github/workflows/ci.yml';
@@ -29,12 +29,15 @@ const TESTES_PACOTES = 'testes';
 const PREFIXO = 'suíte completa no SHA da versão / ';
 
 const FALHAS = new Map([
-  [151506260017, ['testes de integração (tests/, 1/3)', INTEGRACAO]],
-  [151506259906, ['testes de integração (tests/, 2/3)', INTEGRACAO]],
-  [151506260077, ['testes dos pacotes (2/6)', TESTES_PACOTES]],
-  [151506259979, ['testes dos pacotes (3/6)', TESTES_PACOTES]],
-  [151506259967, ['testes dos pacotes (4/6)', TESTES_PACOTES]],
-  [151515311263, ['ci-ok', 'todos os jobs como o escopo pediu']],
+  [153420725819, ['testes de integração (tests/, 2/3)', INTEGRACAO]],
+  [153420725895, ['testes de integração (tests/, 3/3)', INTEGRACAO]],
+  [153420726071, ['testes dos pacotes (2/6)', TESTES_PACOTES]],
+  [153420726087, ['testes dos pacotes (4/6)', TESTES_PACOTES]],
+  [153420726105, ['e2e (login-config)', 'e2e']],
+  [153420726146, ['e2e (portal-integracao)', 'e2e']],
+  [153420726149, ['testes dos pacotes (5/6)', TESTES_PACOTES]],
+  [153420726182, ['e2e (login-sem-empresa)', 'e2e']],
+  [153431705719, ['ci-ok', 'todos os jobs como o escopo pediu']],
 ]);
 
 const E2E = [
@@ -56,24 +59,19 @@ const EXIGIDOS = new Map([
 ]);
 
 const GOVERNANCA = [
-  ['.claude/settings.json', 'modified', '../settings.json'],
-  ['.claude/hooks/fixtures/gh-merge.mjs', 'added', './fixtures/gh-merge.mjs'],
-  ['.claude/hooks/guarda-bash.mjs', 'modified', './guarda-bash.mjs'],
-  ['.claude/hooks/guarda-gh.test.mjs', 'modified', './guarda-gh.test.mjs'],
   ['.claude/hooks/guarda-merge-lib.mjs', 'modified', './guarda-merge-lib.mjs'],
-  ['.claude/hooks/guarda-merge-mcp.test.mjs', 'modified', './guarda-merge-mcp.test.mjs'],
-  ['.claude/hooks/guarda-merge.test.mjs', 'modified', './guarda-merge.test.mjs'],
-  ['.claude/hooks/recuperacao-erp.mjs', 'added', './recuperacao-erp.mjs'],
-  ['.claude/hooks/recuperacao-erp.test.mjs', 'added', './recuperacao-erp.test.mjs'],
+  ['.claude/hooks/recuperacao-erp.mjs', 'modified', './recuperacao-erp.mjs'],
+  ['.claude/hooks/recuperacao-erp.test.mjs', 'modified', './recuperacao-erp.test.mjs'],
 ];
 
-const CORRECOES_SHA256 = '031a18ad71a30877134a2854c4aeef856cadb42d0d1f6b35010133981b99b485';
+const CORRECOES_SHA256 = '55c16362550502be9dfbc6fe2e535356e5df9d0091831d25d0a01fb08ccec353';
 
 // git ls-tree do ensaio. A igualdade dos subdiretórios inclui modos, nomes e conteúdo.
 const DIRETORIOS = {
-  apps: 'ebd9dbbb4466b0299dbe7b70ac27a00d5d444063',
-  db: 'c82e604384273356ee1ad7925d8ae01cf8bc30ae',
-  tests: 'dca078dc972245060400840d5c19b97c5acb5ef6',
+  apps: 'c951315bac278827cf6915ca324461944b6a187b',
+  db: '5e9cb2eaab1f87a7e2fd4754cf21ab2f21b5b6b0',
+  modules: '687b3337fbc0199a35c8e5879326eb94d41b65bc',
+  tests: '614e53572a5a22faf1be421a399a6b425788b098',
 };
 
 function proprio(repo) {
@@ -82,7 +80,7 @@ function proprio(repo) {
 
 function candidato(p) {
   return Number.isSafeInteger(p?.number) && p.number > 0 && p.state === 'open' && p.merged === false &&
-    p.draft === false && p.commits === 1 && p.changed_files === 5 + GOVERNANCA.length &&
+    p.draft === false && p.commits === 1 && p.changed_files === 13 + GOVERNANCA.length &&
     proprio(p.base?.repo) && proprio(p.head?.repo) && p.base.ref === 'main' && p.base.sha === BASE &&
     p.head.ref === BRANCH && SHA40.test(p.head.sha) && p.head.sha !== BASE;
 }
@@ -98,9 +96,10 @@ function arquivosConferem(api, p, arquivos) {
     const blob = createHash('sha1').update('blob ' + b.length + '\0').update(b).digest('hex');
     if (item.sha !== blob) return false;
   }
-  const corrigidos = arquivos.filter((f) => f.status === 'modified' && /^(apps|db|tests)\//.test(f.filename));
-  if (corrigidos.length !== 5) return false;
-  const ids = corrigidos.map((f) => [f.filename, f.sha]).sort();
+  // O hash inclui o estado de cada arquivo. A única inclusão é a migração 0159.
+  const corrigidos = arquivos.filter((f) => /^(apps|db|modules|tests)\//.test(f.filename));
+  if (corrigidos.length !== 13) return false;
+  const ids = corrigidos.map((f) => [f.filename, f.status, f.sha]).sort();
   if (createHash('sha256').update(JSON.stringify(ids)).digest('hex') !== CORRECOES_SHA256) return false;
   const commit = api(API + '/git/commits/' + p.head.sha);
   if (commit?.sha !== p.head.sha || commit.parents?.length !== 1 || commit.parents[0].sha !== BASE ||
@@ -151,14 +150,14 @@ function jobsDoRun(api, url, esperado) {
   return lista.jobs;
 }
 
-// A versão anterior falhou exclusivamente na suíte (#49246553398), com o pacote staging verde.
-// Somente os seis resultados nominais da suíte são passíveis de reposição.
+// A versão anterior falhou exclusivamente na suíte (#49797421503), com o pacote staging verde.
+// Exige comprovação dos oito grupos que falharam e da conferência final ci-ok.
 function suiteOriginal(api, checks) {
   const url = API + '/actions/runs/' + RUN_SUITE;
   const r = api(url);
   if (!origem(r, RUN_SUITE, 425654335, '.github/workflows/producao-liberar.yml', 'main', BASE,
         'workflow_dispatch', 'failure') || r.check_suite_id !== SUITE_LIBERAR ||
-      r.head_commit?.tree_id !== ARVORE_BASE) return false;
+      r.head_commit?.id !== BASE || r.head_commit.tree_id !== ARVORE_BASE) return false;
   const jobs = jobsDoRun(api, url, 25);
   if (!jobs) return false;
   for (const [id, [nome, etapa]] of FALHAS) {
@@ -175,7 +174,7 @@ function suiteOriginal(api, checks) {
 
 // A API do GitHub não expõe os inputs da execução. Pinagem da execução única,
 // do seu commit, de todos os 22 jobs (incl. 7 e2e) e do comprovante da matriz completa.
-// Os logs de escopo de 151637960816 registram COMPLETO=true e TURBO_FORCE=true.
+// Os logs de escopo de 153439270958 registram COMPLETO=true e TURBO_FORCE=true.
 function suiteConjunta(api, checks) {
   const url = API + '/actions/runs/' + RUN_CI;
   const r = api(url);
@@ -213,10 +212,11 @@ export function recuperacaoComprovada(api, contexto, main, { listarChecks, avali
   const { pr, p, arquivos, checksPr } = contexto;
   if (!candidato(p) || pr !== p.number || main[0]?.head_sha !== BASE) return false;
   const checks = new Map(main.map((c) => [c.id, c]));
+  if (main.some((c) => c.head_sha !== BASE)) return false;
   const demais = main.filter((c) => !FALHAS.has(c.id));
   if (checks.size !== main.length || main.length - demais.length !== FALHAS.size ||
       !avaliarChecks({ total_count: demais.length, check_runs: demais }).verde ||
-      !checkOficial(checks.get(151336604769), 151336604769, 'ci-ok', 49194238090, 132988997773, BASE, 'success') ||
+      !checkOficial(checks.get(153420142386), 153420142386, 'ci-ok', 49797103421, 134602285893, BASE, 'success') ||
       !avaliarChecks(checksPr).verde || !arquivosConferem(api, p, arquivos) || !ciDoPr(api, p, checksPr.check_runs)) return false;
   const ensaio = listarChecks(api, ENSAIO);
   if (!avaliarChecks(ensaio).verde || !suiteOriginal(api, checks) ||

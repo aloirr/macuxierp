@@ -1271,12 +1271,12 @@ export function consultarChecks(api, ref, contexto) {
   if (ref !== 'main') return avaliarChecks(resposta);
   // Prova síncrona exclusiva deste branch. Os hooks de outros fluxos não precisam
   // carregar o histórico. Ausência do módulo ou da prova bloqueia esta integração.
-  if (contexto?.p?.head?.ref === 'alexandre/guardiao-prova-erp-1791-1794') {
+  if (contexto?.p?.head?.ref === 'alexandre/prova-erp-49797421503') {
     const { recuperacaoComprovada } = createRequire(import.meta.url)('./recuperacao-erp.mjs');
     if (!recuperacaoComprovada(api, contexto, resposta.check_runs, { listarChecks, avaliarChecks }))
       return { verde: false, detalhe: 'prova de recuperação do ERP incompleta ou divergente' };
     return {
-      verde: true, detalhe: 'recuperação comprovada de 49246553398 somente neste PR',
+      verde: true, detalhe: 'recuperação comprovada de 49797421503 somente neste PR',
       recuperacao: { pr: contexto.pr, sha: contexto.p.head.sha },
     };
   }

@@ -51,6 +51,7 @@ const FUNCOES_PORTAL = [
   'plataforma.equipe_editar(uuid, text, text, text)',
   'plataforma.equipe_situacao(uuid, boolean, text)',
   'plataforma.equipe_enviar_senha_temporaria(uuid, text, text)',
+  'plataforma.empresa_usuario_criar_completo(uuid, text, text, text, text, uuid[], text, date, text)',
   'plataforma.empresa_usuario_editar(uuid, uuid, jsonb, text, text, text, text)',
   'plataforma.empresa_usuario_editar(uuid, uuid, jsonb, text)',
   'plataforma.empresa_usuario_email(uuid, uuid)',
@@ -482,6 +483,26 @@ describe.skipIf(!PG_DISPONIVEL)(
         '23514',
         'permissao_invalida',
       );
+    });
+
+    it('0159: criar usuário com recuperação exige o mesmo par da criação simples e respeita a matriz atual', () => {
+      expect(consultar(banco.conexao,
+        "SELECT assunto, verbo FROM plataforma.permissao_da_funcao() WHERE funcao = 'plataforma.empresa_usuario_criar_completo'",
+      )).toEqual([{ assunto: 'usuarios_clientes', verbo: 'criar' }]);
+      const sql = `SELECT plataforma.empresa_usuario_criar_completo(
+        '${EMPRESA.id}', 'novo-0159@empresa.teste', 'Pessoa Ficticia', 'vendedor', '${HASH}',
+        '{}', '${randomUUID()}', '1990-04-05', 'pessoal-0159@exemplo.invalid') IS NOT NULL;`;
+      const direito = (criar: boolean) => perfisEditarSql('administrador', { usuarios_clientes: { criar } });
+      recusa(null, sql, 'MXS01', /sessão/);
+      comSessao(sMaster, direito(false));
+      try {
+        const antes = contaAuditoria();
+        recusa(sAdm, sql, 'MXS13', /sem permissão/);
+        expect(contaAuditoria()).toBe(antes);
+      } finally {
+        comSessao(sMaster, direito(true));
+      }
+      expect(comSessao(sAdm, sql)).toEqual(['t']);
     });
 
     it('toda função do /config que chama exigir_superadmin() tem par na permissao_da_funcao (nenhuma cai no padrão)', () => {

@@ -117,9 +117,16 @@ describe.skipIf(!PG_DISPONIVEL)('hierarquia de usuários no PostgreSQL real (009
       async (tx) => {
         await repo.garantirVendedorSemAcesso(tx, d);
         await repo.garantirVendedorSemAcesso(tx, { ...d, nome: 'Outro Nome' });
-        const [r] = await tx.consultar<{ n: string }>('SELECT count(*)::text AS n FROM plataforma.usuario WHERE id = $1', [id]);
-        expect(r?.n).toBe('1');
-        expect(await repo.usuarioPorId(tx, id)).toMatchObject({ nome: 'Vendedor do Worker', perfil: 'vendedor', acessa_sistema: false, email: null });
+        // A 0158 reserva a recuperação de acesso para a API. O worker só lê os dados necessários ao vendedor.
+        const linhas = await tx.consultar(
+          'SELECT nome, perfil, acessa_sistema, email FROM plataforma.usuario WHERE id = $1',
+          [id],
+        );
+        expect(linhas).toEqual([{ nome: 'Vendedor do Worker', perfil: 'vendedor', acessa_sistema: false, email: null }]);
+        const permissoes = await tx.consultar(
+          "SELECT has_column_privilege('plataforma.usuario', 'data_nascimento', 'SELECT') AS nascimento, has_column_privilege('plataforma.usuario', 'email_recuperacao', 'SELECT') AS recuperacao",
+        );
+        expect(permissoes).toEqual([{ nascimento: false, recuperacao: false }]);
       },
       'macuxierp_worker',
     );

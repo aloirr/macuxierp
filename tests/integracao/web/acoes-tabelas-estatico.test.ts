@@ -53,7 +53,7 @@ const EXCECOES: ReadonlyArray<{ arquivo: string; rotulo: string; motivo: string 
   },
   {
     arquivo: 'apps/web/src/app/plataforma/(portal)/email/tela-email.tsx',
-    rotulo: "{u.caixa_ativa ? 'Inativar' : 'Ativar'}",
+    rotulo: "{u.caixa_ativa ? 'Inativar extensão' : 'Ativar extensão'}",
     motivo:
       'Ação direta única da linha na aba Contas e caixas de Plataforma › E-mail, especificada literalmente pelo Alexandre na T-0238 (09/12/2026) com validação de designer-ux e design-de-marca.',
   },
