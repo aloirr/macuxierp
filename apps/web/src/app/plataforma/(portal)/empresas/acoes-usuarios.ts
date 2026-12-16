@@ -18,6 +18,8 @@ const semUsuario = () => falha(USUARIO_NAO_ENCONTRADO);
 const MSG: Readonly<Record<string, string>> = {
   nome: 'Informe o nome, de 2 a 80 caracteres.',
   email: 'E-mail inválido. Confira o endereço.',
+  data_nascimento: 'Informe a data de nascimento no formato DD/MM/AAAA.',
+  email_recuperacao: 'Informe um e-mail de recuperação válido e diferente do e-mail de acesso.',
   perfil: 'Escolha o perfil.',
   filial_ids: 'Escolha ao menos uma filial.',
 };
@@ -25,15 +27,38 @@ const camposDe = (erro: { issues: readonly { path: readonly (string | number)[] 
   Object.fromEntries(erro.issues.map((i) => [String(i.path[0] ?? 'nome'), MSG[String(i.path[0])] ?? 'Confira este campo.']));
 const invalido = (erro: Parameters<typeof camposDe>[0]) => falha(USUARIO_DADO_RECUSADO, camposDe(erro));
 
-export async function criarUsuarioAcao(id: string, entrada: { nome: string; email: string; perfil: string; filial_ids?: string[] }, chave: string) {
-  const p = UsuarioConfigCriar.safeParse({ nome: entrada.nome, email: entrada.email.trim(), perfil: entrada.perfil, filial_ids: entrada.filial_ids ?? [] });
+export async function criarUsuarioAcao(
+  id: string,
+  entrada: { nome: string; email: string; perfil: string; filial_ids?: string[]; data_nascimento?: string; email_recuperacao?: string },
+  chave: string,
+) {
+  const p = UsuarioConfigCriar.safeParse({
+    nome: entrada.nome,
+    email: entrada.email.trim(),
+    perfil: entrada.perfil,
+    filial_ids: entrada.filial_ids ?? [],
+    ...(entrada.data_nascimento !== undefined ? { data_nascimento: entrada.data_nascimento } : {}),
+    ...(entrada.email_recuperacao !== undefined && entrada.email_recuperacao.trim() !== '' ? { email_recuperacao: entrada.email_recuperacao.trim().toLowerCase() } : {}),
+  });
   if (!p.success) return invalido(p.error);
   const r = await executarConfig('usuario', (t) => criarUsuario(t, id, p.data, chave));
   if (r.ok) atualizar(id);
   return r;
 }
 
-export async function editarUsuarioAcao(id: string, usuario: string, entrada: { nome?: string; perfil?: string; filial_ids?: string[]; email?: string; senha_confirmacao?: string }) {
+export async function editarUsuarioAcao(
+  id: string,
+  usuario: string,
+  entrada: {
+    nome?: string;
+    perfil?: string;
+    filial_ids?: string[];
+    email?: string;
+    data_nascimento?: string | null;
+    email_recuperacao?: string | null;
+    senha_confirmacao?: string;
+  },
+) {
   if (!PADRAO_UUID.test(usuario)) return semUsuario();
   const { senha_confirmacao: senha, ...dados } = entrada;
   const p = UsuarioConfigEditar.safeParse(dados.email === undefined ? dados : { ...dados, email: dados.email.trim() });

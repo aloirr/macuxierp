@@ -18,8 +18,19 @@ import { TransferirDaLista } from './transferir-da-lista';
 const ResumoSuperior = z.object({ id: z.string(), nome: z.string() });
 /** O usuário como a janela usa (perfil em texto: Supervisor e Administrativo entram com a T-0151). */
 const UsuarioAberto = z.object({
-  id: z.string().uuid(), nome: z.string(), email: z.string().nullable(), perfil: z.string(), filial_ids: z.array(z.string()), ativo: z.boolean(), situacao: z.string().optional(),
-  acessa_sistema: z.boolean().optional(), superior: ResumoSuperior.nullable().optional(), gerente: ResumoSuperior.nullable().optional(), updated_at: z.string(),
+  id: z.string().uuid(),
+  nome: z.string(),
+  email: z.string().nullable(),
+  data_nascimento: z.string().nullable().optional(),
+  email_recuperacao: z.string().nullable().optional(),
+  perfil: z.string(),
+  filial_ids: z.array(z.string()),
+  ativo: z.boolean(),
+  situacao: z.string().optional(),
+  acessa_sistema: z.boolean().optional(),
+  superior: ResumoSuperior.nullable().optional(),
+  gerente: ResumoSuperior.nullable().optional(),
+  updated_at: z.string(),
 });
 
 const GERIR = 'core.usuario.gerir' as const;

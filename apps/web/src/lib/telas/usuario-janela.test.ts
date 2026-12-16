@@ -10,10 +10,30 @@ const FILIAL = '8a2b4c6d-1e3f-4a5b-9c7d-0e1f2a3b4c5d';
 const SUP = '11111111-1111-4111-8111-111111111111';
 const GER = '22222222-2222-4222-8222-222222222222';
 const usuario = (extra: Partial<UsuarioDaJanela> = {}): UsuarioDaJanela => ({
-  id: ID, nome: 'Fulano de Tal', email: 'fulano@exemplo.com.br', perfil: 'vendedor', filial_ids: [FILIAL], ativo: true, acessa_sistema: true,
-  superior: { id: SUP, nome: 'Carlos Pereira' }, gerente: { id: GER, nome: 'Renato Campos' }, updated_at: '2026-11-30T12:00:00.000Z', ...extra,
+  id: ID,
+  nome: 'Fulano de Tal',
+  email: 'fulano@exemplo.com.br',
+  data_nascimento: '1990-05-15',
+  email_recuperacao: null,
+  perfil: 'vendedor',
+  filial_ids: [FILIAL],
+  ativo: true,
+  acessa_sistema: true,
+  superior: { id: SUP, nome: 'Carlos Pereira' },
+  gerente: { id: GER, nome: 'Renato Campos' },
+  updated_at: '2026-11-30T12:00:00.000Z',
+  ...extra,
 });
-const base: ValoresUsuario = { nome: 'Fulano de Tal', email: 'fulano@exemplo.com.br', perfil: 'vendedor', filial_id: FILIAL, superior_id: SUP, acessa_sistema: 'true' };
+const base: ValoresUsuario = {
+  nome: 'Fulano de Tal',
+  email: 'fulano@exemplo.com.br',
+  data_nascimento: '15/05/1990',
+  email_recuperacao: '',
+  perfil: 'vendedor',
+  filial_id: FILIAL,
+  superior_id: SUP,
+  acessa_sistema: 'true',
+};
 
 describe('e-mail, "Sua senha" e senha temporária (T-0165; RN-CORE-56, RN-CORE-57, RN-CORE-58)', () => {
   const novoEmail = { ...base, email: ' Novo@Exemplo.com.br ' };
@@ -68,8 +88,13 @@ describe('RN-CORE-46: acessa o sistema', () => {
     expect(validarUsuario({ ...base, email: 'sem-arroba' })).toEqual({ email: 'Informe um e-mail válido.' });
     expect(validarUsuario({ ...base, acessa_sistema: 'false', email: 'sem-arroba' })).toEqual({ email: 'Informe um e-mail válido.' });
   });
-  it('nome, perfil e filial são sempre obrigatórios', () => {
-    expect(validarUsuario({ nome: '', email: '', perfil: '', filial_id: '', superior_id: '', acessa_sistema: 'false' })).toEqual({ nome: 'Informe o nome, de 2 a 80 caracteres.', perfil: 'Escolha o perfil.', filial_id: 'Escolha a filial.' });
+  it('nome, perfil, filial e data de nascimento são obrigatórios na criação', () => {
+    expect(validarUsuario({ nome: '', email: '', data_nascimento: '', email_recuperacao: '', perfil: '', filial_id: '', superior_id: '', acessa_sistema: 'false' })).toEqual({
+      nome: 'Informe o nome, de 2 a 80 caracteres.',
+      perfil: 'Escolha o perfil.',
+      filial_id: 'Escolha a filial.',
+      data_nascimento: 'Informe a data de nascimento (DD/MM/AAAA).',
+    });
   });
   it('o "Não" só é oferecido aos perfis que podem ficar sem acesso; trocar para outro perfil volta para "Sim"', () => {
     expect(['vendedor', 'supervisor', 'gerente', 'administrativo'].every(podeEscolherSemAcesso)).toBe(true);
@@ -77,13 +102,27 @@ describe('RN-CORE-46: acessa o sistema', () => {
     expect(aoTrocarPerfil({ ...base, acessa_sistema: 'false' }, 'faturista').acessa_sistema).toBe('true');
     expect(aoTrocarPerfil({ ...base, acessa_sistema: 'false' }, 'supervisor').acessa_sistema).toBe('false');
   });
-  it('o POST do usuário sem acesso não leva e-mail em branco; com acesso leva e-mail e superior', () => {
-    expect(corpoDoNovoUsuario({ ...base, acessa_sistema: 'false', email: '', superior_id: '' })).toEqual({ nome: 'Fulano de Tal', perfil: 'vendedor', filial_ids: [FILIAL], acessa_sistema: false });
-    expect(corpoDoNovoUsuario({ ...base, nome: ' Fulano de Tal ' })).toEqual({ nome: 'Fulano de Tal', perfil: 'vendedor', filial_ids: [FILIAL], acessa_sistema: true, email: 'fulano@exemplo.com.br', superior_id: SUP });
+  it('o POST do usuário sem acesso não leva e-mail em branco; com acesso leva e-mail, data_nascimento e superior', () => {
+    expect(corpoDoNovoUsuario({ ...base, acessa_sistema: 'false', email: '', superior_id: '' })).toEqual({
+      nome: 'Fulano de Tal',
+      perfil: 'vendedor',
+      filial_ids: [FILIAL],
+      acessa_sistema: false,
+      data_nascimento: '1990-05-15',
+    });
+    expect(corpoDoNovoUsuario({ ...base, nome: ' Fulano de Tal ' })).toEqual({
+      nome: 'Fulano de Tal',
+      perfil: 'vendedor',
+      filial_ids: [FILIAL],
+      acessa_sistema: true,
+      email: 'fulano@exemplo.com.br',
+      data_nascimento: '1990-05-15',
+      superior_id: SUP,
+    });
   });
   it('valores iniciais: usuário sem acesso abre com "Não" e e-mail vazio; o novo começa com "Sim"', () => {
-    expect(valoresIniciais(usuario({ acessa_sistema: false, email: null }))).toMatchObject({ acessa_sistema: 'false', email: '' });
-    expect(valoresIniciais()).toMatchObject({ acessa_sistema: 'true', perfil: '' });
+    expect(valoresIniciais(usuario({ acessa_sistema: false, email: null }))).toMatchObject({ acessa_sistema: 'false', email: '', data_nascimento: '15/05/1990' });
+    expect(valoresIniciais()).toMatchObject({ acessa_sistema: 'true', perfil: '', data_nascimento: '', email_recuperacao: '' });
     expect(valoresIniciais(usuario({ acessa_sistema: undefined })).acessa_sistema).toBe('true'); // ausente = acessa
   });
 });
@@ -94,6 +133,7 @@ describe('PATCH só com o que mudou', () => {
     expect(corpoDaEdicao({ ...base, nome: 'Fulano Silva' }, usuario())).toEqual({ nome: 'Fulano Silva', updated_at: '2026-11-30T12:00:00.000Z' });
     expect(corpoDaEdicao({ ...base, superior_id: '' }, usuario())).toEqual({ superior_id: null, updated_at: '2026-11-30T12:00:00.000Z' });
     expect(corpoDaEdicao({ ...base, acessa_sistema: 'false' }, usuario())).toEqual({ acessa_sistema: false, updated_at: '2026-11-30T12:00:00.000Z' });
+    expect(corpoDaEdicao({ ...base, email_recuperacao: 'pessoal@exemplo.invalid' }, usuario())).toEqual({ email_recuperacao: 'pessoal@exemplo.invalid', updated_at: '2026-11-30T12:00:00.000Z' });
   });
   it('sem acesso e e-mail vazio não manda e-mail', () => {
     expect(corpoDaEdicao({ ...base, acessa_sistema: 'false', email: '' }, usuario())).toEqual({ acessa_sistema: false, updated_at: '2026-11-30T12:00:00.000Z' });

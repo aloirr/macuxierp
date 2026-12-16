@@ -26,6 +26,7 @@ import {
   verificarIdentidadeUsuarioAcao,
 } from '@/lib/acoes-cliente';
 import { novaChave } from '@/lib/telas/comum';
+import { mascararDataBr } from '@/lib/esqueci-resultado';
 import { PainelCarteira } from '@/components/carteira/painel-carteira';
 import { AVISO_ENVIO_SENHA, AVISO_SENHA_ENVIADA, AVISO_USUARIO_CRIADO_COM_EMAIL, mascararEmail } from '@/lib/usuarios-textos';
 import { JanelaCadastro, useJanela } from '@/components/descritor/janela-cadastro';
@@ -45,6 +46,8 @@ export function usuarioAlterado(
   return (
     atual.nome !== iniciais.nome
     || atual.email !== iniciais.email
+    || atual.data_nascimento !== iniciais.data_nascimento
+    || atual.email_recuperacao !== iniciais.email_recuperacao
     || atual.perfil !== iniciais.perfil
     || atual.filial_id !== iniciais.filial_id
     || atual.superior_id !== iniciais.superior_id
@@ -261,7 +264,7 @@ function DadosCadastrais({ usuario, filiais, fuso, rodape }: { usuario?: Usuario
               aria-invalid={erros.email ? true : undefined}
               style={{ flex: 1, minWidth: 0 }}
             />
-            <span className="bd-codigo" data-testid="usuario-afixo-subdominio" style={{ display: 'inline-flex', alignItems: 'center', padding: '0 10px', border: '1px solid var(--mx-borda)', borderLeft: 0, background: 'var(--mx-superficie-suave, #f8fafc)', fontSize: 12 }}>
+            <span className="bd-codigo" data-testid="usuario-afixo-subdominio" style={{ display: 'inline-flex', alignItems: 'center', padding: '0 10px', border: '1px solid var(--mx-cor-borda-campo)', borderLeft: 0, background: 'var(--mx-cor-nevoa)', fontSize: 12 }}>
               {sufixoSubdominio}
             </span>
           </div>
@@ -279,6 +282,35 @@ function DadosCadastrais({ usuario, filiais, fuso, rodape }: { usuario?: Usuario
           />
         )}
       </Campo>
+      {!modoLiberar && (
+        <>
+          <Campo id="data_nascimento" rotulo={T.dataNascimento} largura="campo-col-4" obrigatorio={!usuario} erro={erros.data_nascimento}>
+            <input
+              id="campo-data_nascimento"
+              type="text"
+              inputMode="numeric"
+              maxLength={10}
+              placeholder="DD/MM/AAAA"
+              required={!usuario}
+              aria-required={!usuario || undefined}
+              value={valores.data_nascimento}
+              onChange={(e) => trocar('data_nascimento', mascararDataBr(e.target.value))}
+              aria-invalid={erros.data_nascimento ? true : undefined}
+            />
+          </Campo>
+          <Campo id="email_recuperacao" rotulo={T.emailRecuperacao} largura="campo-col-8" erro={erros.email_recuperacao}>
+            <input
+              id="campo-email_recuperacao"
+              type="email"
+              maxLength={180}
+              placeholder="nome@exemplo.com.br"
+              value={valores.email_recuperacao}
+              onChange={(e) => trocar('email_recuperacao', e.target.value)}
+              aria-invalid={erros.email_recuperacao ? true : undefined}
+            />
+          </Campo>
+        </>
+      )}
       {pedeSenha && (
         <Campo id="senha_confirmacao" rotulo={T.suaSenha} largura="campo-col-4" obrigatorio erro={erros.senha_confirmacao}>
           <input id="campo-senha_confirmacao" type="password" required aria-required="true" value={senha} autoComplete="current-password" onChange={(e) => { setSenha(e.target.value); setErros((x) => ({ ...x, senha_confirmacao: '' })); }} aria-invalid={erros.senha_confirmacao ? true : undefined} />

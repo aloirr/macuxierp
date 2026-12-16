@@ -5,7 +5,7 @@ import { CODIGO_EMAIL_EM_USO, MENSAGEM_EMAIL_EM_USO, MENSAGEM_EMPRESA_SUSPENSA }
 
 vi.mock('next/navigation', () => ({ redirect: vi.fn(), useRouter: () => ({}) }));
 vi.mock('./entrar', () => ({ entrarAction: vi.fn() }));
-vi.mock('./esqueci', () => ({ pedirEsqueciAction: vi.fn() }));
+vi.mock('./esqueci', () => ({ consultarEsqueciAction: vi.fn(), pedirEsqueciAction: vi.fn() }));
 
 import { VisaoLogin } from './formulario';
 import { PainelEsqueciVisao } from '@/components/esqueci-senha';

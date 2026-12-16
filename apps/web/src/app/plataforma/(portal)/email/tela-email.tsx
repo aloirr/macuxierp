@@ -1,5 +1,6 @@
 'use client';
 import {
+  converterIsoParaDataBr,
   SENHA_INICIAL_CONTA_MAIL,
   type CaixaCompartilhadaMail,
   type ContaMail,
@@ -235,12 +236,29 @@ export function TelaEmailPlataforma({
   }, [painel.metricas]);
 
   const colunasContas: ColunaTabela<ContaMail>[] = [
-    { id: 'nome', titulo: 'Nome', celula: (c) => <strong>{c.nome}</strong> },
+    {
+      id: 'nome',
+      titulo: 'Nome',
+      celula: (c) => (
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+          <strong>{c.nome}</strong>
+          {c.permanente ? <span style={{ fontSize: 12 }}><Chip tom="neutro">Permanente</Chip></span> : null}
+        </span>
+      ),
+    },
     { id: 'email', titulo: 'E-mail', celula: (c) => <span className="bd-codigo">{c.email}</span> },
     {
-      id: 'email_secundario',
-      titulo: 'E-mail secundário',
-      celula: (c) => (c.email_secundario ? <span className="bd-codigo">{c.email_secundario}</span> : '—'),
+      id: 'data_nascimento',
+      titulo: 'Data de nascimento',
+      celula: (c) => <span className="bd-num">{converterIsoParaDataBr(c.data_nascimento) || '—'}</span>,
+    },
+    {
+      id: 'email_recuperacao',
+      titulo: 'E-mail de recuperação',
+      celula: (c) => {
+        const rec = c.email_recuperacao ?? c.email_secundario;
+        return rec ? <span className="bd-codigo">{rec}</span> : '—';
+      },
     },
     {
       id: 'totp',
@@ -268,7 +286,7 @@ export function TelaEmailPlataforma({
               aoAcionar: () => {
                 setContaEditando(c);
                 setEditContaNome(c.nome);
-                setEditContaEmailSecundario(c.email_secundario ?? '');
+                setEditContaEmailSecundario(c.email_recuperacao ?? c.email_secundario ?? '');
                 setEditContaAssinatura(c.assinatura_texto);
                 setEditContaImagem(extrairImagemAssinaturaHtml(c.assinatura_html));
               },
@@ -287,7 +305,7 @@ export function TelaEmailPlataforma({
                   setSenhaGeradaModal({
                     origem: 'redefinicao',
                     email: c.email,
-                    emailSecundario: c.email_secundario ?? null,
+                    emailSecundario: c.email_recuperacao ?? c.email_secundario ?? null,
                     senha: r.valor.senha_temporaria,
                   });
                   mostrar(resultadoSucesso('Senha temporária gerada.'));
@@ -295,22 +313,26 @@ export function TelaEmailPlataforma({
                 });
               },
             },
-            {
-              chave: 'situacao',
-              rotulo: c.ativa ? 'Inativar' : 'Reativar',
-              perigo: c.ativa,
-              aoAcionar: () => {
-                iniciar(async () => {
-                  const r = await atualizarContaEmailAcao(c.id, { ativa: !c.ativa });
-                  if (!r.ok) {
-                    mostrar(resultadoErro(r.erro));
-                    return;
-                  }
-                  mostrar(resultadoSucesso(c.ativa ? 'Conta inativada.' : 'Conta reativada.'));
-                  await recarregar();
-                });
-              },
-            },
+            ...(c.permanente
+              ? []
+              : [
+                  {
+                    chave: 'situacao',
+                    rotulo: c.ativa ? 'Inativar extensão' : 'Reativar extensão',
+                    perigo: c.ativa,
+                    aoAcionar: () => {
+                      iniciar(async () => {
+                        const r = await atualizarContaEmailAcao(c.id, { ativa: !c.ativa });
+                        if (!r.ok) {
+                          mostrar(resultadoErro(r.erro));
+                          return;
+                        }
+                        mostrar(resultadoSucesso(c.ativa ? 'Extensão inativada.' : 'Extensão reativada.'));
+                        await recarregar();
+                      });
+                    },
+                  },
+                ]),
           ]}
         />
       ),
@@ -573,7 +595,7 @@ export function TelaEmailPlataforma({
         return;
       }
       setUsuarioAtivando(null);
-      mostrar(resultadoSucesso('Caixa de e-mail ativada aproveitando a senha atual do usuário.'));
+      mostrar(resultadoSucesso('Extensão Mail ativada.'));
       await recarregar();
       const el = await listarUsuariosElegiveisEmailAcao();
       if (el.ok) setUsuariosElegiveis(el.valor.usuarios);
@@ -581,6 +603,7 @@ export function TelaEmailPlataforma({
   };
 
   const alternarCaixaElegivel = (u: UsuarioElegivelEmail) => {
+    if (u.permanente) return;
     if (!u.caixa_ativa) {
       abrirAtivarUsuario(u);
       return;
@@ -592,7 +615,7 @@ export function TelaEmailPlataforma({
         mostrar(resultadoErro(r.erro));
         return;
       }
-      mostrar(resultadoSucesso('Caixa de e-mail inativada.'));
+      mostrar(resultadoSucesso('Extensão Mail inativada.'));
       await recarregar();
       const el = await listarUsuariosElegiveisEmailAcao();
       if (el.ok) setUsuariosElegiveis(el.valor.usuarios);
@@ -600,9 +623,31 @@ export function TelaEmailPlataforma({
   };
 
   const colunasElegiveis: ColunaTabela<UsuarioElegivelEmail>[] = [
-    { id: 'nome', titulo: 'Nome', celula: (u) => <strong>{u.nome}</strong> },
+    {
+      id: 'nome',
+      titulo: 'Nome',
+      celula: (u) => (
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+          <strong>{u.nome}</strong>
+          {u.permanente ? <span style={{ fontSize: 12 }}><Chip tom="neutro">Permanente</Chip></span> : null}
+        </span>
+      ),
+    },
     { id: 'email', titulo: 'Endereço', celula: (u) => <span className="bd-codigo">{u.email}</span> },
     { id: 'origem', titulo: 'Origem', celula: (u) => rotuloOrigemUsuario(u) },
+    {
+      id: 'data_nascimento',
+      titulo: 'Data de nascimento',
+      celula: (u) => <span className="bd-num">{converterIsoParaDataBr(u.data_nascimento) || '—'}</span>,
+    },
+    {
+      id: 'email_recuperacao',
+      titulo: 'E-mail de recuperação',
+      celula: (u) => {
+        const rec = u.email_recuperacao ?? u.email_secundario;
+        return rec ? <span className="bd-codigo">{rec}</span> : '—';
+      },
+    },
     {
       id: 'totp',
       titulo: '2FA',
@@ -613,23 +658,26 @@ export function TelaEmailPlataforma({
     },
     {
       id: 'caixa',
-      titulo: 'Caixa',
+      titulo: 'Extensão Mail',
       celula: (u) => (u.caixa_ativa ? 'Ativa' : <Chip tom="neutro">• Inativa</Chip>),
     },
     {
       id: 'acao',
       titulo: '',
-      celula: (u) => (
-        <button
-          type="button"
-          className={u.caixa_ativa ? 'mx-botao-secundario' : 'mx-botao mx-botao-primario'}
-          disabled={pendente}
-          onClick={() => alternarCaixaElegivel(u)}
-          data-testid={`email.elegivel-acao.${u.email}`}
-        >
-          {u.caixa_ativa ? 'Inativar' : 'Ativar'}
-        </button>
-      ),
+      celula: (u) =>
+        u.permanente ? (
+          '—'
+        ) : (
+          <button
+            type="button"
+            className={u.caixa_ativa ? 'mx-botao-secundario' : 'mx-botao mx-botao-primario'}
+            disabled={pendente}
+            onClick={() => alternarCaixaElegivel(u)}
+            data-testid={`email.elegivel-acao.${u.email}`}
+          >
+            {u.caixa_ativa ? 'Inativar extensão' : 'Ativar extensão'}
+          </button>
+        ),
     },
   ];
 
@@ -856,7 +904,7 @@ export function TelaEmailPlataforma({
                     </div>
                     <div className="bd-col-3">
                       <div className="campo">
-                        <label htmlFor="email-elegiveis-caixa">Situação da caixa</label>
+                        <label htmlFor="email-elegiveis-caixa">Extensão Mail</label>
                         <select
                           id="email-elegiveis-caixa"
                           value={filtroCaixaElegivel}
@@ -1212,13 +1260,13 @@ export function TelaEmailPlataforma({
               />
             </div>
             <div className="campo">
-              <label htmlFor="nova-conta-email-secundario">E-mail secundário (para &quot;Esqueci minha senha&quot;)</label>
+              <label htmlFor="nova-conta-email-secundario">E-mail de recuperação</label>
               <input
                 id="nova-conta-email-secundario"
                 type="email"
                 value={novaContaEmailSecundario}
                 onChange={(e) => setNovaContaEmailSecundario(e.target.value)}
-                placeholder="colaborador@exemplo.com"
+                placeholder="nome@exemplo.com.br"
               />
             </div>
             <p className="mail-nota-senha-inicial">
@@ -1262,13 +1310,13 @@ export function TelaEmailPlataforma({
               <input id="edit-conta-nome" required aria-required="true" value={editContaNome} onChange={(e) => setEditContaNome(e.target.value)} />
             </div>
             <div className="campo">
-              <label htmlFor="edit-conta-email-secundario">E-mail secundário (para &quot;Esqueci minha senha&quot;)</label>
+              <label htmlFor="edit-conta-email-secundario">E-mail de recuperação</label>
               <input
                 id="edit-conta-email-secundario"
                 type="email"
                 value={editContaEmailSecundario}
                 onChange={(e) => setEditContaEmailSecundario(e.target.value)}
-                placeholder="colaborador@exemplo.com"
+                placeholder="nome@exemplo.com.br"
               />
             </div>
             <CampoAssinaturaEmail
@@ -1302,7 +1350,7 @@ export function TelaEmailPlataforma({
               <strong>{senhaGeradaModal.email}</strong>
               {senhaGeradaModal.emailSecundario ? (
                 <span>
-                  E-mail secundário: <code className="bd-codigo">{senhaGeradaModal.emailSecundario}</code>
+                  E-mail de recuperação: <code className="bd-codigo">{senhaGeradaModal.emailSecundario}</code>
                 </span>
               ) : null}
               <span>
@@ -1499,7 +1547,7 @@ export function TelaEmailPlataforma({
 
       {usuarioAtivando ? (
         <Dialogo
-          titulo={`Ativar e-mail — ${usuarioAtivando.nome}`}
+          titulo={`Ativar extensão — ${usuarioAtivando.nome}`}
           aoFechar={() => setUsuarioAtivando(null)}
           rodape={
             <div className="bd-modal-rodape">
@@ -1510,7 +1558,7 @@ export function TelaEmailPlataforma({
                 onClick={confirmarAtivacaoUsuario}
                 data-testid="email.ativar-confirmar"
               >
-                {pendente ? 'Ativando…' : 'Ativar e-mail'}
+                {pendente ? 'Ativando…' : 'Ativar extensão'}
               </button>
               <button
                 type="button"
@@ -1553,10 +1601,11 @@ export function TelaEmailPlataforma({
               />
             </div>
             <div className="campo">
-              <label htmlFor="ativar-mail-secundario">E-mail secundário (recuperação)</label>
+              <label htmlFor="ativar-mail-secundario">E-mail de recuperação</label>
               <input
                 id="ativar-mail-secundario"
                 type="email"
+                placeholder="nome@exemplo.com.br"
                 value={ativarEmailSecundario}
                 onChange={(e) => setAtivarEmailSecundario(e.target.value)}
                 data-testid="email.ativar-secundario"

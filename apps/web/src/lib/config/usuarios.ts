@@ -59,20 +59,38 @@ export const mesmasFiliais = (a: readonly string[], b: readonly string[]): boole
 export const MENSAGEM_ESCOLHA_FILIAL = MENSAGEM_FILIAL_DO_USUARIO;
 
 export type EnvioUsuario =
-  | { tipo: 'recusado'; campos: { filial_ids: string } }
-  | { tipo: 'criar'; corpo: { nome: string; email: string; perfil: string; filial_ids?: string[] } }
-  | { tipo: 'editar'; corpo: { nome?: string; perfil?: string; filial_ids?: string[]; email?: string } };
+  | { tipo: 'recusado'; campos: Record<string, string> }
+  | { tipo: 'criar'; corpo: { nome: string; email: string; perfil: string; filial_ids?: string[]; data_nascimento?: string; email_recuperacao?: string } }
+  | { tipo: 'editar'; corpo: { nome?: string; perfil?: string; filial_ids?: string[]; email?: string; data_nascimento?: string | null; email_recuperacao?: string | null } };
 
 /** O que o formulário envia (ou recusa, sem enviar nada). Na edição só vai o que mudou; sem mudança, `corpo` sai vazio. */
 export const montarEnvioUsuario = (
-  entrada: { nome: string; email: string; perfil: string; marcadas: readonly string[] },
+  entrada: { nome: string; email: string; perfil: string; marcadas: readonly string[]; data_nascimento?: string; email_recuperacao?: string },
   filiais: readonly FilialConfig[] | null,
-  edicao: Pick<UsuarioConfig, 'nome' | 'perfil' | 'filial_ids'> | null,
+  edicao: (Pick<UsuarioConfig, 'nome' | 'perfil' | 'filial_ids'> & { data_nascimento?: string | null; email_recuperacao?: string | null }) | null,
 ): EnvioUsuario => {
   const temLista = filiais !== null && filiais.length > 0;
   if (temLista && entrada.marcadas.length === 0) return { tipo: 'recusado', campos: { filial_ids: MENSAGEM_ESCOLHA_FILIAL } };
-  if (!edicao) return { tipo: 'criar', corpo: { nome: entrada.nome, email: entrada.email, perfil: entrada.perfil, ...(filiais ? { filial_ids: [...entrada.marcadas] } : {}) } };
+  const nasc = entrada.data_nascimento?.trim() ?? '';
+  const emailRec = entrada.email_recuperacao?.trim().toLowerCase() ?? '';
+  if (!edicao) {
+    return {
+      tipo: 'criar',
+      corpo: {
+        nome: entrada.nome,
+        email: entrada.email,
+        perfil: entrada.perfil,
+        ...(filiais ? { filial_ids: [...entrada.marcadas] } : {}),
+        ...(nasc !== '' ? { data_nascimento: nasc } : {}),
+        ...(emailRec !== '' ? { email_recuperacao: emailRec } : {}),
+      },
+    };
+  }
   const mudouFiliais = filiais !== null && !mesmasFiliais(entrada.marcadas, filiaisIniciais(filiais, edicao.filial_ids));
+  const nascAtual = edicao.data_nascimento ?? '';
+  const mudouNasc = entrada.data_nascimento !== undefined && nasc !== nascAtual;
+  const emailRecAtual = (edicao.email_recuperacao ?? '').toLowerCase();
+  const mudouEmailRec = entrada.email_recuperacao !== undefined && emailRec !== emailRecAtual;
   return {
     tipo: 'editar',
     corpo: {
@@ -81,6 +99,8 @@ export const montarEnvioUsuario = (
       ...(mudouFiliais ? { filial_ids: [...entrada.marcadas] } : {}),
       // Na Config o e-mail do usuário é mascarado: campo em branco = manter; preenchido = troca (pede "Sua senha", RN-CORE-56).
       ...(entrada.email.trim() !== '' ? { email: entrada.email.trim() } : {}),
+      ...(mudouNasc ? { data_nascimento: nasc === '' ? null : nasc } : {}),
+      ...(mudouEmailRec ? { email_recuperacao: emailRec === '' ? null : emailRec } : {}),
     },
   };
 };

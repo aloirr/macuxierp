@@ -10,6 +10,7 @@ import { criarEquipeAcao, editarEquipeAcao, enviarSenhaTemporariaAcao, situacaoE
 import { emailMascarado, PERFIS_EQUIPE, ROTULO_PERFIL_PLATAFORMA, type ChaveAvisoEquipe, type PermissoesEquipe, type UsuarioEquipe } from '@/lib/config/acesso';
 import { ChavesIdempotencia } from '@/lib/config/chaves';
 import { ROTA_ACESSO } from '@/lib/config/menu-config';
+import { converterDataParaIso, converterIsoParaDataBr, mascararDataBr } from '@/lib/esqueci-resultado';
 
 const VOLTAR = ROTA_ACESSO;
 const voltar = (aviso: ChaveAvisoEquipe) => `${VOLTAR}?aviso=${aviso}`;
@@ -19,18 +20,22 @@ const ROTULO_SITUACAO: Readonly<Record<Situacao, string>> = { ativo: 'Ativo', in
 
 /**
  * Cadastro e edição de usuário da equipe (T-0140-B, T-0165; simulação "T65 aprovado"). Janela sobre a lista, grade de 12 colunas e uma barra só no rodapé:
- * Salvar, Cancelar e, na edição, Enviar senha temporária. Editar: Nome, E-mail, Perfil (Administrador ou Analista) e Situação; "Sua senha"
- * só aparece quando o e-mail muda (`senha_confirmacao`, RN-CORE-56) e nunca fica em estado depois do envio. Novo: Nome, E-mail e Perfil; a conta
- * nasce sem senha na tela: a temporária vai ao e-mail do titular (RN-CORE-57). Erros da API: 403 `HIERARQUIA` e 409 `email_atual_divergente`
- * ficam no aviso da janela; e-mail em uso e senha errada, junto do campo.
+ * Salvar, Cancelar e, na edição, Enviar senha temporária. Editar: Nome, E-mail, Data de nascimento, E-mail de recuperação, Perfil e Situação; "Sua senha"
+ * só aparece quando o e-mail muda (`senha_confirmacao`, RN-CORE-56) e nunca fica em estado depois do envio. Novo: Nome, E-mail, Data de nascimento,
+ * E-mail de recuperação (opcional) e Perfil; a conta nasce sem senha na tela: a temporária vai ao e-mail do titular (RN-CORE-57).
  */
 export function FormularioEquipe({ usuario, permissoes }: { usuario?: UsuarioEquipe; permissoes: PermissoesEquipe }) {
   const router = useRouter();
   const janela = useJanela();
   const idForm = useId();
+  const ehPermanente = usuario?.permanente === true;
   const situacaoInicial: Situacao = usuario?.situacao === 'inativo' ? 'inativo' : 'ativo';
+  const dataInicial = converterIsoParaDataBr(usuario?.data_nascimento);
+  const emailRecInicial = usuario?.email_recuperacao ?? '';
   const [nome, setNome] = useState(usuario?.nome ?? '');
   const [email, setEmail] = useState(usuario?.email ?? '');
+  const [dataNascimento, setDataNascimento] = useState(dataInicial);
+  const [emailRecuperacao, setEmailRecuperacao] = useState(emailRecInicial);
   const [perfil, setPerfil] = useState<PerfilPlataforma | ''>(usuario ? (usuario.perfil ?? 'consulta_equipe') : '');
   const [situacao, setSituacao] = useState<Situacao>(situacaoInicial);
   const [senha, setSenha] = useState('');
@@ -39,6 +44,7 @@ export function FormularioEquipe({ usuario, permissoes }: { usuario?: UsuarioEqu
   const [confirmandoSenha, setConfirmandoSenha] = useState(false);
   const [pendente, iniciar] = useTransition();
   const alterado = nome !== (usuario?.nome ?? '') || email !== (usuario?.email ?? '')
+    || dataNascimento !== dataInicial || emailRecuperacao !== emailRecInicial
     || perfil !== (usuario ? (usuario.perfil ?? 'consulta_equipe') : '') || situacao !== situacaoInicial || senha !== '';
   const marcarAlterado = janela?.marcarAlterado;
   useLayoutEffect(() => {
@@ -47,7 +53,7 @@ export function FormularioEquipe({ usuario, permissoes }: { usuario?: UsuarioEqu
   }, [alterado, marcarAlterado]);
   const chaves = useRef(new ChavesIdempotencia());
   const alvo = useRef<HTMLParagraphElement>(null);
-  const emailMudou = usuario !== undefined && email.trim().toLowerCase() !== (usuario.email ?? '').toLowerCase();
+  const emailMudou = usuario !== undefined && !ehPermanente && email.trim().toLowerCase() !== (usuario.email ?? '').toLowerCase();
 
   const falhou = (r: { erro: string; campos: Record<string, string> }) => {
     setCampos(r.campos);
@@ -60,18 +66,40 @@ export function FormularioEquipe({ usuario, permissoes }: { usuario?: UsuarioEqu
     iniciar(async () => {
       setErro('');
       setCampos({});
+      const nascLimpo = dataNascimento.trim();
+      const nascIso = nascLimpo === '' ? null : converterDataParaIso(nascLimpo);
+      if (nascLimpo !== '' && !nascIso) {
+        return setCampos({ data_nascimento: 'Informe a data de nascimento no formato DD/MM/AAAA.' });
+      }
+      const emailRecLimpo = emailRecuperacao.trim().toLowerCase();
       if (!usuario) {
-        const r = await criarEquipeAcao({ nome, email, perfil }, chaves.current.de('criar'));
+        if (!nascIso) {
+          return setCampos({ data_nascimento: 'Informe a data de nascimento no formato DD/MM/AAAA.' });
+        }
+        const r = await criarEquipeAcao(
+          {
+            nome,
+            email,
+            perfil,
+            data_nascimento: nascIso,
+            ...(emailRecLimpo ? { email_recuperacao: emailRecLimpo } : {}),
+          },
+          chaves.current.de('criar'),
+        );
         chaves.current.aposResposta('criar', r);
         if (!r.ok) return falhou(r);
         return router.push(voltar('criado'));
       }
+      const mudouData = nascIso !== (usuario.data_nascimento ?? null);
+      const mudouEmailRec = (emailRecLimpo || null) !== (usuario.email_recuperacao ?? null);
       const corpo = {
         ...(nome.trim() !== usuario.nome ? { nome } : {}),
         ...(perfil !== '' && perfil !== usuario.perfil ? { perfil } : {}),
         ...(emailMudou ? { email, [CAMPO_SENHA_CONFIRMACAO]: senha } : {}),
+        ...(mudouData ? { data_nascimento: nascIso } : {}),
+        ...(mudouEmailRec ? { email_recuperacao: emailRecLimpo || null } : {}),
       };
-      const mudouSituacao = situacao !== situacaoInicial;
+      const mudouSituacao = !ehPermanente && situacao !== situacaoInicial;
       if (Object.keys(corpo).length === 0 && !mudouSituacao) return setErro('Nada foi alterado.');
       if (Object.keys(corpo).length > 0) {
         const r = await editarEquipeAcao(usuario.id, corpo);
@@ -123,8 +151,36 @@ export function FormularioEquipe({ usuario, permissoes }: { usuario?: UsuarioEqu
           </label>
           <label className="campo campo-col-6">
             <span>E-mail<AsteriscoObrigatorio /></span>
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" required aria-required="true" aria-invalid={campos.email ? true : undefined} />
+            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" disabled={ehPermanente} required aria-required="true" aria-invalid={campos.email ? true : undefined} />
             {campos.email && <span className="erro-campo">{campos.email}</span>}
+          </label>
+          <label className="campo campo-col-4">
+            <span>Data de nascimento{!usuario ? <AsteriscoObrigatorio /> : null}</span>
+            <input
+              type="text"
+              inputMode="numeric"
+              maxLength={10}
+              placeholder="DD/MM/AAAA"
+              value={dataNascimento}
+              onChange={(e) => setDataNascimento(mascararDataBr(e.target.value))}
+              required={!usuario}
+              aria-required={!usuario || undefined}
+              aria-invalid={campos.data_nascimento ? true : undefined}
+            />
+            {campos.data_nascimento && <span className="erro-campo">{campos.data_nascimento}</span>}
+          </label>
+          <label className="campo campo-col-8">
+            <span>E-mail de recuperação</span>
+            <input
+              type="email"
+              maxLength={180}
+              placeholder="nome@exemplo.com.br"
+              value={emailRecuperacao}
+              onChange={(e) => setEmailRecuperacao(e.target.value)}
+              autoComplete="off"
+              aria-invalid={campos.email_recuperacao ? true : undefined}
+            />
+            {campos.email_recuperacao && <span className="erro-campo">{campos.email_recuperacao}</span>}
           </label>
           <label className={`campo ${usuario ? 'campo-col-4' : 'campo-col-6'}`}>
             <span>Perfil<AsteriscoObrigatorio /></span>
@@ -137,7 +193,7 @@ export function FormularioEquipe({ usuario, permissoes }: { usuario?: UsuarioEqu
           {usuario && (
             <label className="campo campo-col-4">
               <span>Situação</span>
-              <select value={situacao} onChange={(e) => setSituacao(e.target.value as Situacao)} disabled={!permissoes.situacao}>
+              <select value={situacao} onChange={(e) => setSituacao(e.target.value as Situacao)} disabled={!permissoes.situacao || ehPermanente}>
                 {(Object.keys(ROTULO_SITUACAO) as Situacao[]).map((s) => <option key={s} value={s}>{ROTULO_SITUACAO[s]}</option>)}
               </select>
             </label>
