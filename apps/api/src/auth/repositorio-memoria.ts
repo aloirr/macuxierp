@@ -137,4 +137,26 @@ export class RepositorioAuthMemoria implements RepositorioAuth {
   async atualizarFotoPerfil(tx: Transacao, usuarioId: string, fotoDataUrl: string | null) {
     Object.assign(this.usuario(tx, usuarioId), { foto_data_url: fotoDataUrl });
   }
+
+  async registrarFalhaRecuperacao(tx: Transacao, usuarioId: string, agora?: Date) {
+    const u = this.usuario(tx, usuarioId);
+    const ref = agora ?? this.agora();
+    const expirou = Boolean(u.recuperacao_bloqueado_ate && u.recuperacao_bloqueado_ate.getTime() <= ref.getTime());
+    const falhas = expirou ? 1 : (u.recuperacao_falhas ?? 0) + 1;
+    const bloqueadoAte = falhas >= 5 ? new Date(ref.getTime() + 15 * 60_000) : expirou ? null : (u.recuperacao_bloqueado_ate ?? null);
+    Object.assign(u, { recuperacao_falhas: falhas, recuperacao_bloqueado_ate: bloqueadoAte });
+    return { recuperacao_falhas: falhas, recuperacao_bloqueado_ate: bloqueadoAte };
+  }
+
+  async limparFalhasRecuperacao(tx: Transacao, usuarioId: string) {
+    Object.assign(this.usuario(tx, usuarioId), { recuperacao_falhas: 0, recuperacao_bloqueado_ate: null });
+  }
+
+  async salvarEmailRecuperacao(tx: Transacao, usuarioId: string, emailRecuperacao: string) {
+    Object.assign(this.usuario(tx, usuarioId), {
+      email_recuperacao: emailRecuperacao,
+      recuperacao_falhas: 0,
+      recuperacao_bloqueado_ate: null,
+    });
+  }
 }

@@ -35,6 +35,8 @@ import {
   FotoPerfilEntrada,
   LoginEntrada,
   type LoginResposta,
+  ConsultarEsqueciEntrada,
+  type ConsultarEsqueciResposta,
   PedirSenhaTemporariaEntrada,
   SituacaoEsqueciResposta,
   type DestinoLogin,
@@ -485,6 +487,33 @@ export async function criarApp(d: DependenciasApp): Promise<FastifyInstance> {
     reply.header('cache-control', 'no-store').send({ esqueci_disponivel: esqueci.envio !== null } satisfies SituacaoEsqueciResposta),
   );
 
+  // Passo 1 do fluxo inteligente de recuperação (0158): consulta modo (confirmar_email vs cadastrar_recuperacao)
+  app.post(CAMINHOS_ESQUECI_SENHA.consultar, async (req, reply) => {
+    const agoraMs = d.relogio.agora().getTime();
+    limitarEsqueciPorIp(esqueci.limites, ipDoCliente(req, segredoBff), agoraMs);
+    const entrada = ConsultarEsqueciEntrada.parse(req.body);
+    if (!d.esqueci) {
+      return reply.header('cache-control', 'no-store').send({
+        modo: 'confirmar_email',
+        email_mascarado: null,
+        possui_data_nascimento: false,
+      } satisfies ConsultarEsqueciResposta);
+    }
+    const consulta = await servico.consultarEsqueci(entrada.email);
+    if (consulta !== DESVIO_SUPERADMIN) {
+      return reply.header('cache-control', 'no-store').send(consulta satisfies ConsultarEsqueciResposta);
+    }
+    if (!plataforma) {
+      return reply.header('cache-control', 'no-store').send({
+        modo: 'confirmar_email',
+        email_mascarado: null,
+        possui_data_nascimento: false,
+      } satisfies ConsultarEsqueciResposta);
+    }
+    const resSa = await traduzido(() => plataforma.consultarEsqueci(entrada.email));
+    return reply.header('cache-control', 'no-store').send(resSa satisfies ConsultarEsqueciResposta);
+  });
+
   // Ordem e regras: auth/esqueci.ts.
   const apos = envioAposResposta(esqueci.envio);
   app.post(CAMINHOS_ESQUECI_SENHA.tenant, apos.opcoes, async (req, reply) => {
@@ -494,7 +523,11 @@ export async function criarApp(d: DependenciasApp): Promise<FastifyInstance> {
     if (entrada.empresa !== undefined) contarCampoEmpresa(req, undefined);
     if (!d.esqueci) return apos.responder(req, reply, await servico.esqueciSemEnvio(req.log));
     const mensagem = await servico.esqueci(
-      { email: entrada.email },
+      {
+        email: entrada.email,
+        ...(entrada.email_recuperacao !== undefined ? { email_recuperacao: entrada.email_recuperacao } : {}),
+        ...(entrada.data_nascimento !== undefined ? { data_nascimento: entrada.data_nascimento } : {}),
+      },
       d.esqueci.repoCore,
       async (tx, conta) => {
         const ctx = { ...conta, request_id: req.id };
@@ -508,7 +541,14 @@ export async function criarApp(d: DependenciasApp): Promise<FastifyInstance> {
       registrarSemEnvio(req.log, 'plataforma_indisponivel');
       return apos.responder(req, reply, null);
     }
-    return apos.responder(req, reply, await traduzido(() => plataforma.esqueci(entrada.email, req.log)));
+    const extraSa =
+      entrada.email_recuperacao !== undefined || entrada.data_nascimento !== undefined
+        ? {
+            ...(entrada.email_recuperacao !== undefined ? { email_recuperacao: entrada.email_recuperacao } : {}),
+            ...(entrada.data_nascimento !== undefined ? { data_nascimento: entrada.data_nascimento } : {}),
+          }
+        : undefined;
+    return apos.responder(req, reply, await traduzido(() => plataforma.esqueci(entrada.email, req.log, extraSa)));
   });
 
   // RN-CORE-41: o giro não conta uso; a família ociosa ou no limite cai aqui com o 401 `SESSAO_EXPIRADA`.

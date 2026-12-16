@@ -23,7 +23,9 @@
  */
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
+  avaliarRecuperacaoUnificada,
   ErroApi,
+  mascararEmailRecuperacao,
   MAX_SESSOES_SIMULTANEAS_BKO,
   erroSenhaForaDaRegra,
   erros,
@@ -34,11 +36,16 @@ import {
   PADRAO_UUID,
   sha256Hex,
   type Banco,
+  type ConsultarEsqueciResposta,
   type Relogio,
   type Transacao,
 } from '@macuxierp/platform-sdk';
-import { avaliarPedidoSenhaEsquecida, type RepositorioCore } from '@macuxierp/core/api';
+import {
+  avaliarPedidoSenhaEsquecida,
+  type RepositorioCore,
+} from '@macuxierp/core/api';
 import { ConferenciaCustoIgual, travaAposFalha, type Recusa } from './apoio-login';
+import { erroMuitasTentativas } from './esqueci';
 import { registrarSemEnvio, type LogEsqueci } from './esqueci-log';
 import { LIMITES_SESSAO_BKO, marcosOuErro, type MarcosAtivos } from './inatividade';
 import { emitirTokenAcesso, type SessaoAcesso } from './jwt';
@@ -187,15 +194,46 @@ export class ServicoAuth {
   }
 
   /**
-   * Pedido de senha temporária pela tela de login (T-0076; ADR 0021 §4): a conta sai da `conta_por_email`, sem empresa.
-   * Só superadmin com o e-mail = `DESVIO_SUPERADMIN` (a rota chama o `ServicoPlataforma.esqueci`, que paga o argon2 dele).
-   * Senão o argon2 da temporária roda sempre, exista ou não a conta. Quem decide se grava é o
-   * `avaliarPedidoSenhaEsquecida` do core (RN-CORE-13; empresa suspensa não recebe) e quem grava é o
-   * `emitirSenhaTemporaria` do `RepositorioCore`, na transação do tenant. Devolve a mensagem de e-mail (só se gravou),
-   * sem o código da empresa, para a rota agendar depois da resposta; `aoGravar` roda na mesma transação (a auditoria).
+   * Passo 1 do fluxo inteligente de recuperação (0158): verifica se a conta tem e-mail pessoal de recuperação
+   * cadastrado (`confirmar_email` + dica mascarada) ou se precisa cadastrar validando `data_nascimento`.
+   * Conta inexistente/inativa/suspensa retorna modo neutro `confirmar_email` sem dica.
+   */
+  async consultarEsqueci(emailEntrada: string): Promise<ConsultarEsqueciResposta | DesvioSuperadmin> {
+    const email = emailEntrada.trim().toLowerCase();
+    const conta = await this.banco.semTenant((tx) => this.repo.contaPorEmail(tx, email));
+    if (conta?.tipo === 'superadmin') return DESVIO_SUPERADMIN;
+    if (!conta || conta.suspensa) {
+      return { modo: 'confirmar_email', email_mascarado: null, possui_data_nascimento: false };
+    }
+    return this.banco.comTenant(conta.tenant_id, async (tx) => {
+      const usuario = await this.repo.usuarioPorEmail(tx, email);
+      if (!usuario || !usuario.ativo) {
+        return { modo: 'confirmar_email', email_mascarado: null, possui_data_nascimento: false };
+      }
+      if (usuario.email_recuperacao) {
+        return {
+          modo: 'confirmar_email',
+          email_mascarado: mascararEmailRecuperacao(usuario.email_recuperacao),
+          possui_data_nascimento: Boolean(usuario.data_nascimento),
+        };
+      }
+      return {
+        modo: 'cadastrar_recuperacao',
+        email_mascarado: null,
+        possui_data_nascimento: Boolean(usuario.data_nascimento),
+      };
+    });
+  }
+
+  /**
+   * Pedido de senha temporária pela tela de login (T-0076; ADR 0021 §4; fluxo unificado 0158): a conta sai da
+   * `conta_por_email`, sem empresa. Só superadmin com o e-mail = `DESVIO_SUPERADMIN`.
+   * Quando `email_recuperacao` é informado, executa a validação inteligente (Cenário A confirmar e-mail ou Cenário B
+   * validar `data_nascimento` + cadastrar e-mail pessoal, com trava brute-force 5 falhas / 15 min) e envia a senha
+   * temporária de 72 h para `email_recuperacao`. Sem `email_recuperacao`, mantém compatibilidade com o fluxo legado.
    */
   async esqueci(
-    entrada: { email: string },
+    entrada: { email: string; email_recuperacao?: string; data_nascimento?: string },
     repoCore: Pick<RepositorioCore, 'emitirSenhaTemporaria'>,
     aoGravar: (tx: Transacao, conta: { tenant_id: string; usuario_id: string }) => Promise<void>,
     log?: LogEsqueci,
@@ -203,24 +241,111 @@ export class ServicoAuth {
     const email = entrada.email.trim().toLowerCase();
     const conta = await this.banco.semTenant((tx) => this.repo.contaPorEmail(tx, email));
     if (conta?.tipo === 'superadmin') return DESVIO_SUPERADMIN;
-    const temporaria = await emitirTemporaria(this.cfg.argon2, this.relogio.agora());
+    const agora = this.relogio.agora();
+    const temporaria = await emitirTemporaria(this.cfg.argon2, agora);
     if (!conta) {
       registrarSemEnvio(log, 'conta_inexistente_ou_inativa');
       return null;
     }
     const tenantId = conta.tenant_id;
-    const r = await this.banco.comTenant(tenantId, async (tx) => {
+    type SaidaEsqueci =
+      | { ok: true; destino: string }
+      | { ok: false; motivo: 'usuario_inexistente' | 'usuario_inativo' | 'empresa_inativa' }
+      | { erro: ErroApi };
+
+    const r = await this.banco.comTenant(tenantId, async (tx): Promise<SaidaEsqueci> => {
       const usuario = await this.repo.usuarioPorEmail(tx, email);
-      // `usuarioPorEmail` já exclui `deleted_at`; a empresa encerrada não tem conta e a suspensa o core recusa.
-      const avaliacao = avaliarPedidoSenhaEsquecida(usuario && { ativo: usuario.ativo, excluido: false }, { situacao: conta.suspensa ? 'suspenso' : 'ativo' });
-      if (!avaliacao.enviar) return avaliacao.motivo;
-      if (!usuario) return 'usuario_inexistente';
+      const avaliacao = avaliarPedidoSenhaEsquecida(
+        usuario && { ativo: usuario.ativo, excluido: false },
+        { situacao: conta.suspensa ? 'suspenso' : 'ativo' },
+      );
+      if (!avaliacao.enviar) return { ok: false, motivo: avaliacao.motivo };
+      if (!usuario) return { ok: false, motivo: 'usuario_inexistente' };
+
+      if (entrada.data_nascimento !== undefined && entrada.email_recuperacao === undefined) {
+        return {
+          erro: erros.validacao({
+            email_recuperacao: 'Informe o e-mail de recuperação.',
+          }),
+        };
+      }
+
+      if (entrada.email_recuperacao !== undefined) {
+        const res = avaliarRecuperacaoUnificada(
+          {
+            encontrada: true,
+            ativa: usuario.ativo,
+            email: usuario.email,
+            email_recuperacao: usuario.email_recuperacao ?? null,
+            data_nascimento: usuario.data_nascimento ?? null,
+            recuperacao_falhas: usuario.recuperacao_falhas ?? 0,
+            recuperacao_bloqueado_ate: usuario.recuperacao_bloqueado_ate ?? null,
+          },
+          {
+            email_recuperacao: entrada.email_recuperacao,
+            data_nascimento: entrada.data_nascimento ?? null,
+          },
+          agora,
+        );
+        if (res.status === 'bloqueada') {
+          const secs = Math.max(1, Math.ceil((res.bloqueado_ate.getTime() - agora.getTime()) / 1000));
+          return { erro: erroMuitasTentativas(secs) };
+        }
+        if (res.status === 'email_recuperacao_invalido') {
+          return {
+            erro: erros.validacao({
+              email_recuperacao: 'Informe um e-mail pessoal válido diferente do e-mail de acesso.',
+            }),
+          };
+        }
+        if (res.status === 'sem_data_nascimento') {
+          return {
+            erro: erros.regra(
+              'RN-CORE-13',
+              'Data de nascimento não cadastrada. Solicite ao administrador da empresa o cadastro antes de recuperar a senha.',
+            ),
+          };
+        }
+        if (res.status === 'dados_nao_conferem') {
+          const falhaReg = await this.repo.registrarFalhaRecuperacao?.(tx, usuario.id, agora);
+          const bloqNovo = falhaReg?.recuperacao_bloqueado_ate ?? res.novo_bloqueado_ate;
+          if (bloqNovo && bloqNovo.getTime() > agora.getTime()) {
+            const secs = Math.max(1, Math.ceil((bloqNovo.getTime() - agora.getTime()) / 1000));
+            return { erro: erroMuitasTentativas(secs) };
+          }
+          return {
+            erro: erros.validacao({
+              recuperacao: 'Os dados informados não conferem com o cadastro.',
+            }),
+          };
+        }
+        if (res.status !== 'ok') {
+          return { ok: false, motivo: 'usuario_inativo' };
+        }
+
+        if (res.salvar_email_recuperacao) {
+          await this.repo.salvarEmailRecuperacao?.(tx, usuario.id, res.email_destino);
+        } else {
+          await this.repo.limparFalhasRecuperacao?.(tx, usuario.id);
+        }
+        await repoCore.emitirSenhaTemporaria(tx, usuario.id, temporaria.hash, temporaria.expira_em);
+        await aoGravar(tx, { tenant_id: tenantId, usuario_id: usuario.id });
+        return { ok: true, destino: res.email_destino };
+      }
+
+      // Fluxo legado (chamadas diretas apenas com `{ email }`): respeita trava brute-force e usa `email_recuperacao` se existir
+      if (usuario.recuperacao_bloqueado_ate && usuario.recuperacao_bloqueado_ate.getTime() > agora.getTime()) {
+        const secs = Math.max(1, Math.ceil((usuario.recuperacao_bloqueado_ate.getTime() - agora.getTime()) / 1000));
+        return { erro: erroMuitasTentativas(secs) };
+      }
       await repoCore.emitirSenhaTemporaria(tx, usuario.id, temporaria.hash, temporaria.expira_em);
       await aoGravar(tx, { tenant_id: tenantId, usuario_id: usuario.id });
-      return 'gravou' as const;
+      return { ok: true, destino: usuario.email_recuperacao ?? email };
     });
-    if (r === 'gravou') return mensagemSenhaTemporaria(email, temporaria.senha);
-    registrarSemEnvio(log, r === 'empresa_inativa' ? 'empresa_inexistente_ou_suspensa' : 'conta_inexistente_ou_inativa');
+
+    if ('erro' in r) throw r.erro;
+    if (r.ok) return mensagemSenhaTemporaria(r.destino, temporaria.senha, email);
+    registrarSemEnvio(log, r.motivo === 'empresa_inativa' ? 'empresa_inexistente_ou_suspensa' : 'conta_inexistente_ou_inativa');
     return null;
   }
 

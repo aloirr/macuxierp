@@ -563,8 +563,15 @@ function montarEsqueciPlataforma(app: FastifyInstance, d: DependenciasPlataforma
       exigirCsrf(req);
       const agoraMs = relogio.agora().getTime();
       limitarEsqueciPorIp(e.limites, ipDoCliente(req, d.segredoBff), agoraMs);
-      const { email } = PedirSenhaTemporariaPlataformaEntrada.parse(req.body);
-      return apos.responder(req, reply, e.envio ? await servico.esqueci(email, req.log) : await servico.esqueciSemEnvio(req.log));
+      const { email, email_recuperacao, data_nascimento } = PedirSenhaTemporariaPlataformaEntrada.parse(req.body);
+      const extra =
+        email_recuperacao !== undefined || data_nascimento !== undefined
+          ? {
+              ...(email_recuperacao !== undefined ? { email_recuperacao } : {}),
+              ...(data_nascimento !== undefined ? { data_nascimento } : {}),
+            }
+          : undefined;
+      return apos.responder(req, reply, e.envio ? await servico.esqueci(email, req.log, extra) : await servico.esqueciSemEnvio(req.log));
     }),
   );
 }

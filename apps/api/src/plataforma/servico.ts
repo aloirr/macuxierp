@@ -38,12 +38,16 @@ import {
   type TotpAtivarResposta,
   type TotpCadastroResposta,
   VALIDADE_SESSAO_CONFIG_MS,
+  avaliarRecuperacaoUnificada,
+  mascararEmailRecuperacao,
   type BancoPlataformaComLogin,
+  type ConsultarEsqueciResposta,
   type Relogio,
   type SessaoPlataforma,
 } from '@macuxierp/platform-sdk';
 import { z } from 'zod';
 import { custoTemporariaDescartada, emitirTemporaria, lerMarcaTemporaria, marcaTemporaria, mensagemSenhaTemporaria } from '../auth/senha-temporaria';
+import { erroMuitasTentativas } from '../auth/esqueci';
 import { registrarSemEnvio, type LogEsqueci } from '../auth/esqueci-log';
 import type { TrocaPendente } from '../auth/troca-senha';
 import type { MensagemEmail } from '../email/porta';
@@ -51,7 +55,7 @@ import { chaveEmail, TravaContaMemoria } from './limite-ip';
 import { ConferenciaCustoIgual, travaAposFalha, type Recusa } from '../auth/apoio-login';
 import { conferirSenha, gerarHashSenha } from '../auth/senha';
 import { erroEntrarPeloBko, SQLSTATE_SESSAO_INVALIDA } from './erros';
-import { SQL_EQUIPE_LISTAR } from './equipe';
+import { consultarEquipeLinhas } from './equipe';
 import { erroSenhaAtualIncorreta, erroSenhaNova, exigirSenhaAtual, type ConfigAuth } from '../auth/servico';
 
 const hmacSha1 = (chave: Uint8Array, dado: Uint8Array): Uint8Array => createHmac('sha1', chave).update(dado).digest();
@@ -176,17 +180,182 @@ export class ServicoPlataforma {
     return r;
   }
 
-  /** Pedido de senha temporária (T-0076), pela `superadmin_emitir_temporaria`. Ordem e regras: auth/esqueci.ts. */
-  async esqueci(email: string, log?: LogEsqueci): Promise<MensagemEmail | null> {
+  /** Passo 1 da recuperação inteligente (0158) para contas de equipe/superadmin. */
+  async consultarEsqueci(email: string): Promise<ConsultarEsqueciResposta> {
     const para = email.trim().toLowerCase();
-    const temporaria = await emitirTemporaria(this.cfg.argon2, this.relogio.agora());
-    const gravou = await this.banco.antesDaSessao(async (tx) => {
+    const row = await this.banco
+      .antesDaSessao(async (tx) => {
+        const [r] = await tx.consultar<{
+          id: string;
+          email: string;
+          ativo: boolean;
+          email_recuperacao: string | null;
+          data_nascimento: Date | string | null;
+        }>('SELECT id, email, ativo, email_recuperacao, data_nascimento FROM plataforma.superadmin_recuperacao_consultar($1)', [para]);
+        return r ?? null;
+      })
+      .catch(() => null);
+    if (!row || !row.ativo) {
+      return { modo: 'confirmar_email', email_mascarado: null, possui_data_nascimento: false };
+    }
+    if (row.email_recuperacao) {
+      return {
+        modo: 'confirmar_email',
+        email_mascarado: mascararEmailRecuperacao(row.email_recuperacao),
+        possui_data_nascimento: row.data_nascimento !== null && row.data_nascimento !== undefined,
+      };
+    }
+    return {
+      modo: 'cadastrar_recuperacao',
+      email_mascarado: null,
+      possui_data_nascimento: row.data_nascimento !== null && row.data_nascimento !== undefined,
+    };
+  }
+
+  /** Pedido de senha temporária (T-0076 + fluxo unificado 0158). Ordem e regras: auth/esqueci.ts. */
+  async esqueci(
+    email: string,
+    log?: LogEsqueci,
+    extra?: { email_recuperacao?: string; data_nascimento?: string },
+  ): Promise<MensagemEmail | null> {
+    const para = email.trim().toLowerCase();
+    const agora = this.relogio.agora();
+    const temporaria = await emitirTemporaria(this.cfg.argon2, agora);
+
+    if (extra?.data_nascimento !== undefined && extra?.email_recuperacao === undefined) {
+      throw erros.validacao({ email_recuperacao: 'Informe o e-mail de recuperação.' });
+    }
+
+    if (extra?.email_recuperacao !== undefined) {
+      type SaidaSa = { ok: true; destino: string } | { ok: false } | { erro: ErroApi };
+      const r = await this.banco.antesDaSessao(async (tx): Promise<SaidaSa> => {
+        const [sa] = await tx.consultar<{
+          id: string;
+          email: string;
+          ativo: boolean;
+          email_recuperacao: string | null;
+          data_nascimento: Date | string | null;
+          recuperacao_falhas: number;
+          recuperacao_bloqueado_ate: Date | string | null;
+        }>(
+          'SELECT id, email, ativo, email_recuperacao, data_nascimento, recuperacao_falhas, recuperacao_bloqueado_ate FROM plataforma.superadmin_recuperacao_consultar($1)',
+          [para],
+        );
+        if (!sa || !sa.ativo) return { ok: false };
+        const dnStr =
+          sa.data_nascimento instanceof Date
+            ? sa.data_nascimento.toISOString().slice(0, 10)
+            : typeof sa.data_nascimento === 'string'
+              ? sa.data_nascimento.slice(0, 10)
+              : null;
+        const bloq =
+          sa.recuperacao_bloqueado_ate instanceof Date
+            ? sa.recuperacao_bloqueado_ate
+            : typeof sa.recuperacao_bloqueado_ate === 'string'
+              ? new Date(sa.recuperacao_bloqueado_ate)
+              : null;
+        const av = avaliarRecuperacaoUnificada(
+          {
+            encontrada: true,
+            ativa: sa.ativo,
+            email: sa.email,
+            email_recuperacao: sa.email_recuperacao,
+            data_nascimento: dnStr,
+            recuperacao_falhas: Number(sa.recuperacao_falhas ?? 0),
+            recuperacao_bloqueado_ate: bloq,
+          },
+          {
+            email_recuperacao: extra.email_recuperacao!,
+            data_nascimento: extra.data_nascimento ?? null,
+          },
+          agora,
+        );
+        if (av.status === 'bloqueada') {
+          const secs = Math.max(1, Math.ceil((av.bloqueado_ate.getTime() - agora.getTime()) / 1000));
+          return { erro: erroMuitasTentativas(secs) };
+        }
+        if (av.status === 'email_recuperacao_invalido') {
+          return {
+            erro: erros.validacao({
+              email_recuperacao: 'Informe um e-mail pessoal válido diferente do e-mail de acesso.',
+            }),
+          };
+        }
+        if (av.status === 'sem_data_nascimento') {
+          return {
+            erro: erros.regra(
+              'RN-CORE-13',
+              'Data de nascimento não cadastrada. Solicite ao administrador da plataforma o cadastro antes de recuperar a senha.',
+            ),
+          };
+        }
+        if (av.status === 'dados_nao_conferem') {
+          const [falhaRow] = await tx.consultar<{ recuperacao_bloqueado_ate: Date | string | null }>(
+            'SELECT recuperacao_bloqueado_ate FROM plataforma.superadmin_recuperacao_registrar_falha($1::uuid)',
+            [sa.id],
+          );
+          const bloqNovo = falhaRow?.recuperacao_bloqueado_ate
+            ? new Date(falhaRow.recuperacao_bloqueado_ate)
+            : av.novo_bloqueado_ate;
+          if (bloqNovo && bloqNovo.getTime() > agora.getTime()) {
+            const secs = Math.max(1, Math.ceil((bloqNovo.getTime() - agora.getTime()) / 1000));
+            return { erro: erroMuitasTentativas(secs) };
+          }
+          return {
+            erro: erros.validacao({
+              recuperacao: 'Os dados informados não conferem com o cadastro.',
+            }),
+          };
+        }
+        if (av.status !== 'ok') return { ok: false };
+
+        if (av.salvar_email_recuperacao) {
+          await tx.consultar('SELECT plataforma.superadmin_recuperacao_salvar_email($1::uuid, $2)', [
+            sa.id,
+            av.email_destino,
+          ]);
+        } else {
+          await tx.consultar('SELECT plataforma.superadmin_recuperacao_limpar_falhas($1::uuid)', [sa.id]);
+        }
+        await tx.consultar('SELECT plataforma.superadmin_emitir_temporaria($1::uuid, $2, $3)', [
+          sa.id,
+          temporaria.hash,
+          temporaria.expira_em,
+        ]);
+        return { ok: true, destino: av.email_destino };
+      });
+      if ('erro' in r) throw r.erro;
+      if (r.ok) return mensagemSenhaTemporaria(r.destino, temporaria.senha, para);
+      registrarSemEnvio(log, 'conta_inexistente_ou_inativa');
+      return null;
+    }
+
+    // Fluxo legado (chamadas diretas apenas com `{ email }`): respeita trava brute-force e envia para `email_recuperacao ?? para`
+    type SaidaLegadoSa = { ok: true; destino: string } | { ok: false } | { erro: ErroApi };
+    const rLegado = await this.banco.antesDaSessao(async (tx): Promise<SaidaLegadoSa> => {
       const [sa] = await tx.consultar<LinhaLogin>(SQL_PARA_LOGIN, [para]);
-      if (!sa || !sa.ativo) return false;
+      if (!sa || !sa.ativo) return { ok: false };
+      let emailRec: string | null = null;
+      let bloqAte: Date | null = null;
+      const [meta] = await tx
+        .consultar<{ email_recuperacao: string | null; recuperacao_bloqueado_ate: Date | string | null }>(
+          'SELECT email_recuperacao, recuperacao_bloqueado_ate FROM plataforma.superadmin_recuperacao_consultar($1)',
+          [para],
+        )
+        .catch(() => []);
+      if (meta) {
+        emailRec = meta.email_recuperacao ?? null;
+        bloqAte = meta.recuperacao_bloqueado_ate ? new Date(meta.recuperacao_bloqueado_ate) : null;
+      }
+      if (bloqAte && bloqAte.getTime() > agora.getTime()) {
+        const secs = Math.max(1, Math.ceil((bloqAte.getTime() - agora.getTime()) / 1000));
+        return { erro: erroMuitasTentativas(secs) };
+      }
       await tx.consultar('SELECT plataforma.superadmin_emitir_temporaria($1::uuid, $2, $3)', [sa.id, temporaria.hash, temporaria.expira_em]);
-      return true;
+      return { ok: true, destino: emailRec ?? para };
     });
-    if (gravou) return mensagemSenhaTemporaria(para, temporaria.senha);
+    if ('erro' in rLegado) throw rLegado.erro;
+    if (rLegado.ok) return mensagemSenhaTemporaria(rLegado.destino, temporaria.senha, para);
     registrarSemEnvio(log, 'conta_inexistente_ou_inativa');
     return null;
   }
@@ -372,7 +541,7 @@ export class ServicoPlataforma {
    * ordem do banco. Só leitura; nome e e-mail nunca vão para log.
    */
   async equipeListar(sessao: SessaoPlataforma): Promise<LinhaEquipeBanco[]> {
-    return this.banco.comPlataforma(sessao, (tx) => tx.consultar<LinhaEquipeBanco>(SQL_EQUIPE_LISTAR));
+    return this.banco.comPlataforma(sessao, (tx) => consultarEquipeLinhas(tx));
   }
 
   /**

@@ -100,7 +100,17 @@ describe('equipe Macuxi ERP no /config (T-0140, v0.3.33)', () => {
     const comSegredos = { ...linha, senha_hash: 'h', senha_temporaria_hash: 't', totp_segredo: 's', mfa: true };
     const parsed = UsuarioEquipe.parse({ ...usuarioEquipeDaLinha(comSegredos, { verEmail: true }), ...comSegredos, email: 'ops@exemplo.com', situacao: 'ativo' });
     expect(Object.keys(parsed).sort()).toEqual(['email', 'id', 'nome', 'situacao', 'ultimo_acesso_em']);
-    expect(Object.keys(UsuarioEquipe.shape).sort()).toEqual(['email', 'id', 'nome', 'perfil', 'situacao', 'ultimo_acesso_em']);
+    expect(Object.keys(UsuarioEquipe.shape).sort()).toEqual([
+      'data_nascimento',
+      'email',
+      'email_recuperacao',
+      'id',
+      'nome',
+      'perfil',
+      'permanente',
+      'situacao',
+      'ultimo_acesso_em',
+    ]);
     expect(usuarioEquipeDaLinha(comSegredos, { verEmail: true })).toEqual({ id: usuario.id, nome: 'Operação', email: 'ops@exemplo.com', situacao: 'ativo', ultimo_acesso_em: null });
     expect(usuarioEquipeDaLinha(comSegredos, { verEmail: false })).not.toHaveProperty('email');
     expect(UsuarioEquipe.parse(usuarioEquipeDaLinha(linha, { verEmail: false }))).not.toHaveProperty('email');

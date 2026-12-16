@@ -224,16 +224,24 @@ export function pluginEmailPlataforma(deps: DependenciasEmailPlataforma): Plugin
           !limparEmailSecundario && typeof e.corpo.email_secundario === 'string' && e.corpo.email_secundario.trim() !== ''
             ? e.corpo.email_secundario.trim().toLowerCase()
             : null;
-        await c.tx.consultar('SELECT plataforma.mail_conta_atualizar($1::uuid, $2, $3, $4, $5, $6, $7, $8)', [
-          id,
-          e.corpo.nome ?? null,
-          e.corpo.assinatura_texto ?? null,
-          e.corpo.assinatura_html ?? null,
-          e.corpo.ativa ?? null,
-          c.request_id,
-          emailSecundario,
-          limparEmailSecundario,
-        ]);
+        try {
+          await c.tx.consultar('SELECT plataforma.mail_conta_atualizar($1::uuid, $2, $3, $4, $5, $6, $7, $8)', [
+            id,
+            e.corpo.nome ?? null,
+            e.corpo.assinatura_texto ?? null,
+            e.corpo.assinatura_html ?? null,
+            e.corpo.ativa ?? null,
+            c.request_id,
+            emailSecundario,
+            limparEmailSecundario,
+          ]);
+        } catch (err) {
+          const detail = (err as { detail?: unknown } | null)?.detail;
+          if (detail === 'conta_permanente') {
+            throw new ErroApi(422, 'CONTA_PERMANENTE', 'Esta conta institucional é permanente e não pode ser inativada.');
+          }
+          throw err;
+        }
         return noStore({ ok: true });
       },
     }),
@@ -592,9 +600,24 @@ export function pluginEmailPlataforma(deps: DependenciasEmailPlataforma): Plugin
               totp_status: 'ativo' | 'pendente' | 'desligado';
               ativa: boolean;
               email_secundario?: string | null;
+              email_recuperacao?: string | null;
+              data_nascimento?: string | null;
+              permanente?: boolean;
             }>;
           };
         }>('SELECT plataforma.mail_painel() AS p');
+        const equipeLinhas = await c.tx
+          .consultar<{
+            id: string;
+            nome: string;
+            email: string;
+            situacao: string;
+            perfil?: string | null;
+            data_nascimento?: Date | string | null;
+            email_recuperacao?: string | null;
+            permanente?: boolean | null;
+          }>('SELECT id, nome, email, situacao, perfil, data_nascimento, email_recuperacao, permanente FROM plataforma.equipe_listar_completo()')
+          .catch(() => []);
         const dadosFdv = await fdv.listarContas();
 
         const mailPorEmail = new Map<string, NonNullable<typeof painelRaw>['p']['contas'][number]>();
@@ -620,6 +643,9 @@ export function pluginEmailPlataforma(deps: DependenciasEmailPlataforma): Plugin
             caixa_ativa: Boolean(mc ? mc.ativa : u.email_corporativo_ativo),
             mail_conta_id: mc?.id ?? u.mail_conta_id ?? null,
             email_secundario: mc?.email_secundario ?? u.mail_email_secundario ?? null,
+            email_recuperacao: mc?.email_recuperacao ?? mc?.email_secundario ?? u.mail_email_secundario ?? null,
+            data_nascimento: mc?.data_nascimento ?? null,
+            permanente: Boolean(mc?.permanente),
           });
         }
 
@@ -642,6 +668,40 @@ export function pluginEmailPlataforma(deps: DependenciasEmailPlataforma): Plugin
               caixa_ativa: Boolean(mc?.ativa),
               mail_conta_id: mc?.id ?? null,
               email_secundario: mc?.email_secundario ?? null,
+              email_recuperacao: mc?.email_recuperacao ?? mc?.email_secundario ?? null,
+              data_nascimento: mc?.data_nascimento ?? null,
+              permanente: Boolean(mc?.permanente),
+            });
+          }
+        }
+
+        // Equipe interna (plataforma.superadmin): todos elegíveis, inclusive superadmin@macuxifdv.com.br
+        for (const sa of equipeLinhas) {
+          if (sa.situacao === 'inativo') continue;
+          const email = normalizarEmailConta(sa.email);
+          if (!email) continue;
+          const mc = mailPorEmail.get(email);
+          const dnIso =
+            sa.data_nascimento instanceof Date
+              ? sa.data_nascimento.toISOString().slice(0, 10)
+              : typeof sa.data_nascimento === 'string'
+                ? sa.data_nascimento.slice(0, 10)
+                : null;
+          if (!mapa.has(email)) {
+            mapa.set(email, {
+              nome: sa.nome,
+              email,
+              empresa_nome: 'Equipe Macuxi',
+              slug_subdominio: null,
+              origem: 'equipe',
+              cargo: mc?.cargo || sa.perfil || '',
+              totp_status: mc?.totp_status ?? 'desligado',
+              caixa_ativa: Boolean(mc?.ativa),
+              mail_conta_id: mc?.id ?? null,
+              email_secundario: sa.email_recuperacao ?? mc?.email_secundario ?? null,
+              email_recuperacao: sa.email_recuperacao ?? mc?.email_recuperacao ?? mc?.email_secundario ?? null,
+              data_nascimento: dnIso ?? mc?.data_nascimento ?? null,
+              permanente: Boolean(sa.permanente || mc?.permanente),
             });
           }
         }
@@ -660,6 +720,9 @@ export function pluginEmailPlataforma(deps: DependenciasEmailPlataforma): Plugin
               caixa_ativa: mc.ativa,
               mail_conta_id: mc.id,
               email_secundario: mc.email_secundario ?? null,
+              email_recuperacao: mc.email_recuperacao ?? mc.email_secundario ?? null,
+              data_nascimento: mc.data_nascimento ?? null,
+              permanente: Boolean(mc.permanente),
             });
           }
         }

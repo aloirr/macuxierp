@@ -34,8 +34,9 @@ describe('guard da troca de senha provisória (T-0052, RN-CORE-10)', () => {
     expect(bloqueiaPorTrocaDeSenha('GET', '/v1/saude', true)).toBe(false);
     expect(bloqueiaPorTrocaDeSenha('POST', '/v1/auth/login', true)).toBe(false);
     expect(bloqueiaPorTrocaDeSenha('POST', '/v1/auth/refresh', true)).toBe(false);
-    // T-0076: o "Esqueci a senha" não lê a sessão do tenant
+    // T-0076 / 0158: o "Esqueci a senha" (e a consulta) não lê a sessão do tenant
     expect(bloqueiaPorTrocaDeSenha('POST', '/v1/auth/esqueci', true)).toBe(false);
+    expect(bloqueiaPorTrocaDeSenha('POST', '/v1/auth/esqueci/consultar', true)).toBe(false);
     expect(bloqueiaPorTrocaDeSenha('GET', '/v1/auth/esqueci/situacao', true)).toBe(false);
     expect(bloqueiaPorTrocaDeSenha('GET', '/v1/plataforma/empresas', true)).toBe(false);
     expect(bloqueiaPorTrocaDeSenha('GET', undefined, true)).toBe(false);

@@ -58,7 +58,12 @@ describe('RN-CORE-13: pedido da senha temporária (POST /v1/auth/esqueci e /v1/p
   });
 
   it('caminhos, validade de 72 h e limite por IP (hotfix v0.3.16.1), congelados', () => {
-    expect(CAMINHOS_ESQUECI_SENHA).toEqual({ tenant: '/v1/auth/esqueci', plataforma: '/v1/plataforma/auth/esqueci', situacao: '/v1/auth/esqueci/situacao' });
+    expect(CAMINHOS_ESQUECI_SENHA).toEqual({
+      tenant: '/v1/auth/esqueci',
+      consultar: '/v1/auth/esqueci/consultar',
+      plataforma: '/v1/plataforma/auth/esqueci',
+      situacao: '/v1/auth/esqueci/situacao',
+    });
     expect(VALIDADE_SENHA_TEMPORARIA_HORAS).toBe(72);
     expect(LIMITES_ESQUECI_SENHA).toEqual({ por_ip: { maximo: 20, janela_s: 900 } });
     expect(Object.isFrozen(CAMINHOS_ESQUECI_SENHA)).toBe(true);

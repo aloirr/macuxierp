@@ -39,6 +39,7 @@ const SEM_SESSAO_DO_TENANT = new Set([
   `GET ${CAMINHOS_SESSAO.bko.situacao}`,
   `POST ${CAMINHOS_SESSAO.bko.continuar}`,
   `POST ${CAMINHOS_ESQUECI_SENHA.tenant}`,
+  `POST ${CAMINHOS_ESQUECI_SENHA.consultar}`,
   `GET ${CAMINHOS_ESQUECI_SENHA.situacao}`,
 ]);
 

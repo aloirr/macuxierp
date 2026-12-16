@@ -7,7 +7,8 @@ import type { Transacao } from '@macuxierp/platform-sdk';
 import type { ContaPorEmail, FilialAuth, RepositorioAuth, SessaoRefresh, TenantAuth, ToqueSessao, UsuarioAuth } from './portas';
 
 const USUARIO = `id, tenant_id, nome, email, senha_hash, perfil, filial_ids, ativo, falhas_login, bloqueado_ate, deve_trocar_senha,
-  senha_temporaria_hash, senha_temporaria_expira_em, ultimo_acesso_em, foto_data_url`;
+  senha_temporaria_hash, senha_temporaria_expira_em, ultimo_acesso_em, foto_data_url,
+  to_char(data_nascimento, 'YYYY-MM-DD') AS data_nascimento, email_recuperacao, recuperacao_falhas, recuperacao_bloqueado_ate`;
 const SESSAO = 'id, tenant_id, usuario_id, familia, refresh_hash, expira_em, revogada_em, iniciada_em, ultimo_uso_em';
 
 /** Linha crua da `plataforma.conta_por_email` (0079): `suspensa` boolean ou, conforme a versão da função, `situacao_tenant`. */
@@ -167,5 +168,51 @@ export class RepositorioAuthPg implements RepositorioAuth {
 
   async atualizarFotoPerfil(tx: Transacao, usuarioId: string, fotoDataUrl: string | null) {
     await tx.consultar('UPDATE plataforma.usuario SET foto_data_url = $2 WHERE id = $1 AND deleted_at IS NULL', [usuarioId, fotoDataUrl]);
+  }
+
+  async registrarFalhaRecuperacao(tx: Transacao, usuarioId: string) {
+    const [l] = await tx.consultar<{
+      recuperacao_falhas: number;
+      recuperacao_bloqueado_ate: Date | string | null;
+    }>(
+      `UPDATE plataforma.usuario
+          SET recuperacao_falhas = CASE
+                WHEN recuperacao_bloqueado_ate IS NOT NULL AND recuperacao_bloqueado_ate <= now() THEN 1
+                ELSE recuperacao_falhas + 1
+              END,
+              recuperacao_bloqueado_ate = CASE
+                WHEN (
+                  CASE
+                    WHEN recuperacao_bloqueado_ate IS NOT NULL AND recuperacao_bloqueado_ate <= now() THEN 1
+                    ELSE recuperacao_falhas + 1
+                  END
+                ) >= 5 THEN now() + interval '15 minutes'
+                WHEN recuperacao_bloqueado_ate IS NOT NULL AND recuperacao_bloqueado_ate <= now() THEN NULL
+                ELSE recuperacao_bloqueado_ate
+              END
+        WHERE id = $1 AND deleted_at IS NULL
+        RETURNING recuperacao_falhas, recuperacao_bloqueado_ate`,
+      [usuarioId],
+    );
+    return l
+      ? {
+          recuperacao_falhas: Number(l.recuperacao_falhas),
+          recuperacao_bloqueado_ate: l.recuperacao_bloqueado_ate ? new Date(l.recuperacao_bloqueado_ate) : null,
+        }
+      : { recuperacao_falhas: 0, recuperacao_bloqueado_ate: null };
+  }
+
+  async limparFalhasRecuperacao(tx: Transacao, usuarioId: string) {
+    await tx.consultar(
+      'UPDATE plataforma.usuario SET recuperacao_falhas = 0, recuperacao_bloqueado_ate = NULL WHERE id = $1 AND deleted_at IS NULL',
+      [usuarioId],
+    );
+  }
+
+  async salvarEmailRecuperacao(tx: Transacao, usuarioId: string, emailRecuperacao: string) {
+    await tx.consultar(
+      'UPDATE plataforma.usuario SET email_recuperacao = $2, recuperacao_falhas = 0, recuperacao_bloqueado_ate = NULL WHERE id = $1 AND deleted_at IS NULL',
+      [usuarioId, emailRecuperacao.trim().toLowerCase()],
+    );
   }
 }

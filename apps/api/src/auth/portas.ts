@@ -38,6 +38,11 @@ export interface UsuarioAuth {
   senha_temporaria_hash?: string | null;
   /** Vencimento da temporária (72 h); consumida = as duas colunas nulas. */
   senha_temporaria_expira_em?: Date | null;
+  /** Migração 0158: data de nascimento (YYYY-MM-DD), e-mail pessoal de recuperação e trava brute-force (5 falhas / 15 min). */
+  data_nascimento?: string | null;
+  email_recuperacao?: string | null;
+  recuperacao_falhas?: number;
+  recuperacao_bloqueado_ate?: Date | null;
 }
 
 /**
@@ -122,4 +127,12 @@ export interface RepositorioAuth {
   revogarExcessoSessoes?(tx: Transacao, usuarioId: string, manterMaximo: number, excetoFamilia: string, agora: Date): Promise<string[]>;
   /** Grava ou remove (null) a foto de perfil do próprio usuário (migração 0127, T-0171). */
   atualizarFotoPerfil?(tx: Transacao, usuarioId: string, fotoDataUrl: string | null): Promise<void>;
+  /** Migração 0158: controle de tentativas e e-mail pessoal na recuperação inteligente (3 passos). */
+  registrarFalhaRecuperacao?(
+    tx: Transacao,
+    usuarioId: string,
+    agora?: Date,
+  ): Promise<{ recuperacao_falhas: number; recuperacao_bloqueado_ate: Date | null }>;
+  limparFalhasRecuperacao?(tx: Transacao, usuarioId: string): Promise<void>;
+  salvarEmailRecuperacao?(tx: Transacao, usuarioId: string, emailRecuperacao: string): Promise<void>;
 }
