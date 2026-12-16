@@ -7,7 +7,7 @@
  *   temporária de 24 h e troca obrigatória), `equipe_editar(id, nome, perfil, email, email_atual, hmac_de, hmac_para,
  *   request_id)` (NULL = não muda), `equipe_situacao(id, ativo, request_id)`,
  *   `equipe_enviar_senha_temporaria(id, temporaria_hash, request_id) → timestamptz`, `equipe_auditoria(limite)` e
- *   `equipe_listar()` (o perfil só para Master e Administrador).
+ *   `equipe_listar_completo()` (o perfil só para Master e Administrador).
  * - Autorização na API: o perfil e a matriz VIGENTES do ator vêm da `superadmin_sessao_por_token` (0110), lidos do banco
  *   a cada pedido; `exigirAcaoPlataforma` aplica `permiteRotaPlataforma` antes do corpo, da Idempotency-Key e de qualquer
  *   transação. A hierarquia (`podeAgirSobrePlataforma`) responde 403 `HIERARQUIA` antes do argon2 e do limite; a função
@@ -52,18 +52,13 @@ import {
 } from '@macuxierp/platform-sdk';
 import type { z } from 'zod';
 
-/** A lista da 0110, com o perfil (a função aceita os três perfis e só devolve o perfil a Master e Administrador). */
-export const SQL_EQUIPE_LISTAR = 'SELECT id, nome, email, situacao, ultimo_acesso, perfil FROM plataforma.equipe_listar()';
+/** A consulta da 0158 já revalida a sessão e as permissões do ator. */
 export const SQL_EQUIPE_LISTAR_COMPLETO =
   'SELECT id, nome, email, situacao, ultimo_acesso, perfil, data_nascimento, email_recuperacao, permanente FROM plataforma.equipe_listar_completo()';
 
-/** Lê a equipe com dados estendidos (0158) usando fallback seguro para `equipe_listar()` em ambientes/mocks anteriores. */
-export async function consultarEquipeLinhas(tx: Transacao): Promise<LinhaEquipeBanco[]> {
-  try {
-    return await tx.consultar<LinhaEquipeBanco>(SQL_EQUIPE_LISTAR_COMPLETO);
-  } catch {
-    return tx.consultar<LinhaEquipeBanco>(SQL_EQUIPE_LISTAR);
-  }
+/** Uma falha SQL aborta a transação. O controlador precisa do erro original para revogar o acesso ou repetir a transação. */
+export function consultarEquipeLinhas(tx: Transacao): Promise<LinhaEquipeBanco[]> {
+  return tx.consultar<LinhaEquipeBanco>(SQL_EQUIPE_LISTAR_COMPLETO);
 }
 
 /** 403 `PERFIL_SEM_PERMISSAO` se o perfil e a matriz vigentes não têm a rota (RN-CORE-55; o `GET` pede só o ver). */
@@ -97,7 +92,7 @@ const UsuarioEquipeComPerfil = UsuarioEquipe.extend({ perfil: PerfilPlataforma }
 type Membro = z.infer<typeof UsuarioEquipeComPerfil>;
 
 /**
- * A linha do membro, com o perfil e o e-mail como estão no banco (para o HMAC de). A `equipe_listar()` só preenche o
+ * A linha do membro, com o perfil e o e-mail como estão no banco (para o HMAC de). A `equipe_listar_completo()` só preenche o
  * `perfil` quando o ator é Master ou Administrador NAQUELE momento: sem ele, o ator foi rebaixado por outra requisição
  * depois da checagem da rota e a resposta é 403 `PERFIL_SEM_PERMISSAO`, como na próxima chamada, nunca 500 do contrato.
  */

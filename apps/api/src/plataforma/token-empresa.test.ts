@@ -138,7 +138,7 @@ async function montarAmbiente(
         case 'superadmin_foto_perfil_ler':
           if (sessaoRevogada) throw erroSessaoInvalida();
           return [{ foto: o.foto ?? FOTO_VALIDA }] as L[];
-        case 'equipe_listar':
+        case 'equipe_listar_completo':
           if (sessaoRevogada) throw erroSessaoInvalida();
           return [{ id: SA, nome: 'Superadmin Master', email: 'master@macuxi.teste', situacao: 'ativo', ultimo_acesso: null, perfil }] as L[];
         case 'superadmin_sair':
