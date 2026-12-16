@@ -6,15 +6,15 @@ import { conferirMerge, consultarChecks, decidirMerge, REPO_OFICIAL } from './gu
 
 const REPO = REPO_OFICIAL;
 const REPO_ID = 1466065813;
-const BASE_SHA = '9097341767c119bac791657ed6ae3b5f205109dc';
-const ARVORE_BASE = '910e7ef418e574aa3a0af2748384522ae8fd2eec';
-const ENSAIO = '9943b9f2c094860d49c44a17710577c57ed50dd8';
-const ARVORE = '0c3675d69c11142b74cdfb20b628ef29df9b1bdd';
-const VERIFICACAO = 'verificacao/erp-1791-1794-90973417';
-const BRANCH = 'alexandre/guardiao-prova-erp-1791-1794';
-const ID_COMPROVANTE = 16751073958;
-const DIGEST_COMPROVANTE = 'sha256:1a7fbad2ee6df00be9db984b2ac2a056ce80e837f2ed382c2384e4acb6e78064';
-const ID_CI_OK_NOVO = 151645548119;
+const BASE_SHA = 'ef9ff1f2a9c298d7582c628fb6efb60af3bb51b3';
+const ARVORE_BASE = '7244e77c60b4053e0e8dc56da9417f9e23b40c12';
+const ENSAIO = '0acd64b6278ca0de8c266769b4992d6eb8e2ed35';
+const ARVORE = 'dc3e75b6906cf582691a9f31e91031e36443c79c';
+const VERIFICACAO = 'verificacao/erp-49797421503-ef9ff1f2';
+const BRANCH = 'alexandre/prova-erp-49797421503';
+const ID_COMPROVANTE = 17004299844;
+const DIGEST_COMPROVANTE = 'sha256:59825157d460b6a89d91df7f333fa1b99ea8d5b46bbb4b01e461f69eaf3daeb3';
+const ID_CI_OK_NOVO = 153452235669;
 
 const verde = (id, head_sha = BASE_SHA) => ({
   id, head_sha, app: { id: 15368 }, name: 'build', status: 'completed', conclusion: 'success',
@@ -58,54 +58,56 @@ test('erro, página curta, excesso, total instável, outro SHA e ID repetido blo
 
 // Mesmo grupo nos dois runs, números das etapas bem-sucedidas e eventual falha anterior.
 const grupos = [
-  ['governança (coord, guardiões, cache do turbo, donos)', 151506073257, 151637960196, [2, 3, 4, 6, 7, 8, 9], null],
-  ['escopo (economia e pacotes afetados)', 151506073329, 151637960816, [2, 3, 4, 5, 9, 10, 11], null],
-  ['estático (verificar)', 151506260084, 151638100779, [2, 3, 4, 5, 7], null],
-  ['estático (typecheck)', 151506259880, 151638100816, [2, 3, 6, 7], null],
-  ['estático (build)', 151506259890, 151638100751, [2, 3, 8, 9], null],
-  ['testes dos pacotes (1/6)', 151506260138, 151638100685, [2, 3, 4, 5], null],
-  ['testes dos pacotes (2/6)', 151506260077, 151638100788, [2, 3, 4, 5, 6, 7], [6, 'testes']],
-  ['testes dos pacotes (3/6)', 151506259979, 151638100822, [2, 3, 4, 5, 6, 7], [6, 'testes']],
-  ['testes dos pacotes (4/6)', 151506259967, 151638100841, [2, 3, 4, 5, 6, 7], [6, 'testes']],
-  ['testes dos pacotes (5/6)', 151506260106, 151638100849, [2, 3, 4, 5, 6, 7], null],
-  ['testes dos pacotes (6/6)', 151506259957, 151638100714, [2, 3, 4, 5, 6, 7], null],
-  ['testes de integração (tests/, 1/3)', 151506260017, 151638100555, [2, 3, 4, 5], [5, 'testes de tests/']],
-  ['testes de integração (tests/, 2/3)', 151506259906, 151638100587, [2, 3, 4, 5], [5, 'testes de tests/']],
-  ['testes de integração (tests/, 3/3)', 151506259892, 151638100665, [2, 3, 4, 5], null],
-  ['e2e (login-sem-empresa)', 151506260107, 151638101105, [2, 3, 4, 5, 6], null],
-  ['e2e (login-config)', 151506260205, 151638100950, [2, 3, 4, 5, 6], null],
-  ['e2e (bko-cadastro)', 151506260178, 151638100976, [2, 3, 4, 5, 6], null],
-  ['e2e (portal-integracao)', 151506260072, 151638101247, [2, 3, 4, 5, 6], null],
-  ['e2e (ficha-receita)', 151506260174, 151638100920, [2, 3, 4, 5, 6], null],
-  ['e2e (render-telas)', 151506260242, 151638101094, [2, 3, 4, 5, 6], null],
-  ['e2e (regras-fiscais)', 151506260280, 151638101024, [2, 3, 4, 5, 6], null],
-  ['ci-ok', 151515311263, ID_CI_OK_NOVO, [2, 3, 4], [2, 'todos os jobs como o escopo pediu']],
+  ['governança (coord, guardiões, cache do turbo, donos)', 153420573173, 153439270503, [2, 3, 4, 6, 7, 8, 9], null],
+  ['escopo (economia e pacotes afetados)', 153420573211, 153439270958, [2, 3, 4, 5, 11], null],
+  ['estático (verificar)', 153420726173, 153439488944, [2, 3, 4, 5, 7], null],
+  ['estático (typecheck)', 153420725940, 153439488857, [2, 3, 6, 7], null],
+  ['estático (build)', 153420726013, 153439489132, [2, 3, 8, 9], null],
+  ['testes dos pacotes (1/6)', 153420726100, 153439489733, [2, 3, 4, 5], null],
+  ['testes dos pacotes (2/6)', 153420726071, 153439489232, [2, 3, 4, 5, 6, 7], [6, 'testes']],
+  ['testes dos pacotes (3/6)', 153420726099, 153439489219, [2, 3, 4, 5, 6, 7], null],
+  ['testes dos pacotes (4/6)', 153420726087, 153439489072, [2, 3, 4, 5, 6, 7], [6, 'testes']],
+  ['testes dos pacotes (5/6)', 153420726149, 153439488967, [2, 3, 4, 5, 6, 7], [6, 'testes']],
+  ['testes dos pacotes (6/6)', 153420726310, 153439489029, [2, 3, 4, 5, 6, 7], null],
+  ['testes de integração (tests/, 1/3)', 153420725869, 153439488890, [2, 3, 4, 5, 10, 11], null],
+  ['testes de integração (tests/, 2/3)', 153420725819, 153439488869, [2, 3, 4, 5, 10, 11], [5, 'testes de tests/']],
+  ['testes de integração (tests/, 3/3)', 153420725895, 153439489536, [2, 3, 4, 5, 10, 11], [5, 'testes de tests/']],
+  ['e2e (login-sem-empresa)', 153420726182, 153439489208, [2, 3, 4, 5, 6], [6, 'e2e']],
+  ['e2e (login-config)', 153420726105, 153439489307, [2, 3, 4, 5, 6], [6, 'e2e']],
+  ['e2e (bko-cadastro)', 153420726018, 153439489192, [2, 3, 4, 5, 6], null],
+  ['e2e (portal-integracao)', 153420726146, 153439489312, [2, 3, 4, 5, 6], [6, 'e2e']],
+  ['e2e (ficha-receita)', 153420726091, 153439489027, [2, 3, 4, 5, 6], null],
+  ['e2e (render-telas)', 153420726228, 153439490179, [2, 3, 4, 5, 6], null],
+  ['e2e (regras-fiscais)', 153420726133, 153439489032, [2, 3, 4, 5, 6], null],
+  ['ci-ok', 153431705719, ID_CI_OK_NOVO, [2, 3, 4, 5], [2, 'todos os jobs como o escopo pediu']],
 ];
 
 const outras = [
-  [151505839596, 'versão nova, commit no main, CI verde e impacto mail', 'success'],
-  [151506072470, 'pacote offline .tar.zst no S3 staging (em paralelo à suíte)', 'success'],
-  [151515367856, 'abre a issue "Aprovar deploy" somente após suite E pacote_staging verdes', 'skipped'],
+  [153420425331, 'versão nova, commit no main, CI verde e impacto mail', 'success'],
+  [153420572468, 'pacote offline .tar.zst no S3 staging (em paralelo à suíte)', 'success'],
+  [153431811866, 'abre a issue "Aprovar deploy" somente após suite E pacote_staging verdes', 'skipped'],
 ];
 
 const governanca = [
-  ['.claude/settings.json', 'modified', '../settings.json'],
-  ['.claude/hooks/fixtures/gh-merge.mjs', 'added', './fixtures/gh-merge.mjs'],
-  ['.claude/hooks/guarda-bash.mjs', 'modified', './guarda-bash.mjs'],
-  ['.claude/hooks/guarda-gh.test.mjs', 'modified', './guarda-gh.test.mjs'],
   ['.claude/hooks/guarda-merge-lib.mjs', 'modified', './guarda-merge-lib.mjs'],
-  ['.claude/hooks/guarda-merge-mcp.test.mjs', 'modified', './guarda-merge-mcp.test.mjs'],
-  ['.claude/hooks/guarda-merge.test.mjs', 'modified', './guarda-merge.test.mjs'],
-  ['.claude/hooks/recuperacao-erp.mjs', 'added', './recuperacao-erp.mjs'],
-  ['.claude/hooks/recuperacao-erp.test.mjs', 'added', './recuperacao-erp.test.mjs'],
+  ['.claude/hooks/recuperacao-erp.mjs', 'modified', './recuperacao-erp.mjs'],
+  ['.claude/hooks/recuperacao-erp.test.mjs', 'modified', './recuperacao-erp.test.mjs'],
 ];
 
 const correcoes = [
-  ['apps/api/src/esqueci-senha.test.ts', 'e86d34916016eda461e2967e4c3269232ea11e5b'],
-  ['apps/web/src/app/celular-css.test.ts', 'a02181a4b946ded8ac00c611e60412797a524c6e'],
-  ['db/sql/reaplicar-grants-pos-restore.sql', '2f15f4c6fd0acf61462bfc0c5df799552f5c4a7a'],
-  ['tests/integracao/auth/conta-bloqueada.db.test.ts', 'bf847ddc94b56ce16d9cb2d0403993cd46172fe4'],
-  ['tests/integracao/auth/troca-senha.db.test.ts', '2b9e7ab1c74af0d9b7497759fe74ae123ac02ba5'],
+  ['apps/api/src/equipe-gestao.test.ts', 'modified', '31e079577d4a524373440898e2b3157ea988f5b9'],
+  ['apps/api/src/equipe.db.test.ts', 'modified', '29e5940ddb1fb0f954595621d556ad4400e3ad52'],
+  ['apps/api/src/esqueci-senha.test.ts', 'modified', '29985ef820eb32ece4c728a3ca21f6c44e3e51cb'],
+  ['apps/api/src/plataforma/equipe.ts', 'modified', 'd61c0be82257d1c326b03b66b78eb7c09f4a0ed0'],
+  ['apps/api/src/plataforma/token-empresa.test.ts', 'modified', '31146c785ebe59ad887a0866b572cee2ba8ecd3d'],
+  ['db/migrations/0159_permissao_criar_usuario_completo.sql', 'added', '1f235aa84776ad64d5e46435e408386c2026e653'],
+  ['db/testes/perfis-email-temporaria-0110.db.test.ts', 'modified', 'c38eb9d6f54b06c4d5f7a2fe2bb94c7853b93dbb'],
+  ['modules/core/api/hierarquia.db.test.ts', 'modified', 'c7efe48b1cdbd0cd5d7154eefcdf54d346ea7c64'],
+  ['tests/e2e/login-config.mjs', 'modified', '105d17e7b275122c615aa982a9ffeeaed8e1dd0a'],
+  ['tests/e2e/login-sem-empresa.test.ts', 'modified', '55cb629009afe53e458e80d820f11c919cbd91d5'],
+  ['tests/e2e/portal-integracao.mjs', 'modified', '345d7a25a2c56992978bf798c4094a366e7b9086'],
+  ['tests/integracao/rotas/autorizacao-rotas.test.ts', 'modified', 'dd2aa89e5fce7ff5e43dda0c4f3a828363cdd2af'],
+  ['tests/integracao/web/acoes-tabelas-estatico.test.ts', 'modified', '5535f102c90f31ca4bd4581ddac3a7cbba791962'],
 ];
 
 function blob(relativo) {
@@ -118,11 +120,11 @@ function conjunta() {
   const base = 'repos/' + REPO;
   const acoes = base + '/actions/runs/';
   const repo = { id: REPO_ID, full_name: REPO };
-  const pr = 1795;
+  const pr = 9998;
   const head = 'd'.repeat(40);
   const tree = 'e'.repeat(40);
   const arquivos = [
-    ...correcoes.map(([filename, sha]) => ({ filename, status: 'modified', sha })),
+    ...correcoes.map(([filename, status, sha]) => ({ filename, status, sha })),
     ...governanca.map(([filename, status, rel]) => ({ filename, status, sha: blob(rel) })),
   ];
   const p = {
@@ -133,9 +135,10 @@ function conjunta() {
   const raiz = {
     sha: tree, truncated: false,
     tree: [
-      { path: 'apps', type: 'tree', mode: '040000', sha: 'ebd9dbbb4466b0299dbe7b70ac27a00d5d444063' },
-      { path: 'db', type: 'tree', mode: '040000', sha: 'c82e604384273356ee1ad7925d8ae01cf8bc30ae' },
-      { path: 'tests', type: 'tree', mode: '040000', sha: 'dca078dc972245060400840d5c19b97c5acb5ef6' },
+      { path: 'apps', type: 'tree', mode: '040000', sha: 'c951315bac278827cf6915ca324461944b6a187b' },
+      { path: 'db', type: 'tree', mode: '040000', sha: '5e9cb2eaab1f87a7e2fd4754cf21ab2f21b5b6b0' },
+      { path: 'modules', type: 'tree', mode: '040000', sha: '687b3337fbc0199a35c8e5879326eb94d41b65bc' },
+      { path: 'tests', type: 'tree', mode: '040000', sha: '614e53572a5a22faf1be421a399a6b425788b098' },
     ],
   };
   respostas.set(base + '/pulls/' + pr, p);
@@ -146,9 +149,9 @@ function conjunta() {
     id, workflow_id, path, repository: repo, head_repository: repo, head_branch, head_sha,
     status: 'completed', conclusion, event: 'workflow_dispatch', run_attempt: 1, check_suite_id, ...extra,
   });
-  const antigo = run(49246553398, 425654335, '.github/workflows/producao-liberar.yml', 'main', BASE_SHA, 133126167580, 'failure',
+  const antigo = run(49797421503, 425654335, '.github/workflows/producao-liberar.yml', 'main', BASE_SHA, 134603150300, 'failure',
     { head_commit: { id: BASE_SHA, tree_id: ARVORE_BASE } });
-  const novo = run(49285204216, 425608129, '.github/workflows/ci.yml', VERIFICACAO, ENSAIO, 133229541836, 'success',
+  const novo = run(49802860350, 425608129, '.github/workflows/ci.yml', VERIFICACAO, ENSAIO, 134617969269, 'success',
     { head_commit: { id: ENSAIO, tree_id: ARVORE }, actor: { id: 29822524 }, triggering_actor: { id: 29822524 } });
   const proprio = run(49290000000, 425608129, '.github/workflows/ci.yml', BRANCH, head, 133230000000, 'success',
     { event: 'pull_request', pull_requests: [{ number: pr, head: { sha: head }, base: { sha: BASE_SHA } }] });
@@ -185,10 +188,10 @@ function conjunta() {
   };
   respostas.set(acoes + novo.id + '/artifacts', { total_count: 1, artifacts: [a] });
 
-  const resumo = { id: 49194238090, check_suite_id: 132988997773, head_sha: BASE_SHA, head_branch: 'main' };
+  const resumo = { id: 49797103421, check_suite_id: 134602285893, head_sha: BASE_SHA, head_branch: 'main' };
   const originais = [
     ...anteriores.map((j) => check(antigo, j)),
-    check(resumo, job(resumo, 151336604769, 'ci-ok', [])),
+    check(resumo, job(resumo, 153420142386, 'ci-ok', [])),
   ];
   const revisao = atuais
     .filter((j) => !j.name.startsWith('testes') && !j.name.startsWith('e2e'))
@@ -225,7 +228,7 @@ test('somente no PR conjunto, com autorização nominal de 40 caracteres, sem to
   assert.ok(!validar({}, []));
   assert.ok(!validar({}, [{ ...autor, sha: f.head.slice(0, 12) }]));
   assert.ok(!validar({ sha: f.head.slice(0, 12) }));
-  assert.ok(!validar({ pr: 1791 }, [{ ...autor, pr: 1791 }]));
+  assert.ok(!validar({ pr: 1795 }, [{ ...autor, pr: 1795 }]));
   assert.ok(!validar({ consulta: { ...pedido.consulta, ciPr: { verde: false } } }));
 });
 
@@ -237,6 +240,9 @@ test('não aceita outro PR, árvore parcial, alteração de arquivos ou troca de
     (f) => { f.arquivos[0].sha = f.head; }, (f) => { f.arquivos.at(-1).sha = f.head; },
     (f) => { f.arquivos.pop(); }, (f) => { f.arquivos[1].previous_filename = 'renomeado'; },
     (f) => { f.arquivos[0].filename = 'db/outro.sql'; }, (f) => { f.commit.parents[0].sha = f.head; },
+    (f) => { f.arquivos.find((a) => a.status === 'added').status = 'modified'; },
+    (f) => { f.raiz.tree.find((a) => a.path === 'db').sha = f.head; },
+    (f) => { f.p.head.ref = 'alexandre/guardiao-prova-erp-1791-1794'; },
     (f) => { f.raiz.truncated = true; }, (f) => { f.raiz.tree[2].sha = f.head; },
     (f) => { f.proprio.pull_requests[0].base.sha = f.head; }, (f) => { f.proprio.conclusion = 'failure'; },
     (f) => { f.revisao.find((j) => j.name === 'ci-ok').conclusion = 'skipped'; },
@@ -248,9 +254,11 @@ test('não aceita outro PR, árvore parcial, alteração de arquivos ou troca de
   }
 });
 
-test('sem qualquer um dos seis grupos originais, nova falha, ou execução incompleta (incl. e2e), bloqueia', () => {
+test('sem qualquer um dos nove resultados originais, nova falha, ou execução incompleta (incl. e2e), bloqueia', () => {
   for (const alterar of [
     (f) => { f.antigo.id++; }, (f) => { f.antigo.run_attempt++; }, (f) => { f.novo.run_attempt++; },
+    (f) => { f.antigo.head_commit.id = f.head; }, (f) => { f.antigo.head_commit.tree_id = f.head; },
+    (f) => { f.novo.triggering_actor.id++; }, (f) => { f.novo.actor.id++; },
     (f) => { f.novo.event = 'push'; }, (f) => { f.novo.head_branch = 'main'; },
     (f) => { f.novo.head_commit.tree_id = f.head; }, (f) => { f.a.expired = true; },
     (f) => { f.a.digest += '0'; }, (f) => { f.a.id++; }, (f) => { f.a.workflow_run.head_sha = f.head; },
@@ -258,7 +266,7 @@ test('sem qualquer um dos seis grupos originais, nova falha, ou execução incom
     (f) => { f.atuais[0].conclusion = 'failure'; }, (f) => { f.atuais[0].name = 'impostor'; },
     (f) => { f.atuais.find((j) => j.name === 'e2e (regras-fiscais)').steps.find((s) => s.number === 6).conclusion = 'skipped'; },
     (f) => { f.anteriores[1].conclusion = 'failure'; }, (f) => { f.anteriores.pop(); },
-    (f) => { f.atuais.pop(); }, (f) => { f.originais.find((j) => j.id === 151336604769).conclusion = 'skipped'; },
+    (f) => { f.atuais.pop(); }, (f) => { f.originais.find((j) => j.id === 153420142386).conclusion = 'skipped'; },
   ]) {
     const f = conjunta();
     alterar(f);
@@ -269,6 +277,19 @@ test('sem qualquer um dos seis grupos originais, nova falha, ou execução incom
     const f = conjunta();
     f.originais.find((j) => j.id === id).conclusion = 'success';
     assert.equal(f.validar().verde, false);
+  }
+});
+
+test('cada falha requer a mesma etapa verde no ensaio, inclusive os fluxos de navegador', () => {
+  const afetados = grupos.filter((g) => g[4]);
+  assert.equal(afetados.length, 9);
+  for (const [nome, id, agora, , [numero]] of afetados) {
+    const f = conjunta();
+    f.atuais.find((j) => j.id === agora).steps.find((e) => e.number === numero).name = 'outra etapa';
+    assert.equal(f.validar().verde, false, nome);
+    const g = conjunta();
+    g.anteriores.find((j) => j.id === id).steps[0].name = 'outra falha';
+    assert.equal(g.validar().verde, false, nome);
   }
 });
 

@@ -187,13 +187,17 @@ describe.runIf(BASE !== '' && DADOS !== '')('T-0133: as telas do login sem empre
     await p.context().close();
   }, 180_000);
 
-  it('"Esqueci a senha" só com o e-mail: a tela mostra a confirmação neutra do SDK', async () => {
+  it('"Esqueci a senha" sem empresa: confirma o e-mail de recuperação e mostra a resposta neutra do SDK', async () => {
     const p = await novaPagina();
     await p.goto(`${BASE}/`);
     await semEmpresa(p);
     await p.getByRole('button', { name: 'Esqueci a senha' }).click();
     expect((await p.locator('input[name="empresa"]').count()) + (await p.getByLabel('Empresa').count())).toBe(0);
-    await p.getByLabel('E-mail').fill(`ninguem-e2e-login@exemplo.invalid`);
+    await p.getByLabel('E-mail de acesso').fill('ninguem-e2e-login@exemplo.invalid');
+    expect(await p.locator('input[name="email_recuperacao"]').count()).toBe(0);
+    await p.getByRole('button', { name: 'Continuar', exact: true }).click();
+    await p.getByLabel('Repita o e-mail de recuperação').fill('recuperacao-e2e@exemplo.invalid');
+    expect(await p.locator('input[name="empresa"]').count()).toBe(0);
     await p.getByRole('button', { name: 'Enviar senha temporária' }).click();
     await p.getByText(MENSAGEM_ESQUECI_NEUTRA, { exact: true }).waitFor({ timeout: 60_000 });
     await p.context().close();

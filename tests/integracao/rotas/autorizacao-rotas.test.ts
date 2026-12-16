@@ -165,6 +165,7 @@ describe('montarModulos de produção (apps/api/src/modulos.ts, o do main.ts) na
       // T-0076: o esqueci a senha (rotas públicas), fixas
       'GET /v1/auth/esqueci/situacao',
       'POST /v1/auth/esqueci',
+      'POST /v1/auth/esqueci/consultar',
       // T-0238: diretório de identidades Hub (assinado por HMAC)
       'POST /integracao/v1/identidades/consultar',
       'POST /integracao/v1/identidades/sincronizar',

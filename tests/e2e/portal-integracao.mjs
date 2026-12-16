@@ -99,7 +99,7 @@ try {
     await print(portal, '02-integracao-padrao-vazia.png');
   });
 
-  await passo('(c) cria, inspeciona Endpoints (Guia PDF + Base REST), testa e revoga via tabela Modelo 1 + Ações ▾', async () => {
+  await passo('(c) cria, inspeciona Endpoints (Guia PDF + Base REST), consulta a situação e revoga via tabela Modelo 1 + Ações ▾', async () => {
     await portal.getByRole('button', { name: '+ Nova integração', exact: true }).click();
     const novaDlg = portal.getByRole('dialog', { name: 'Nova integração' });
     await novaDlg.waitFor();
@@ -149,8 +149,12 @@ try {
     await epDlg.waitFor({ state: 'detached' });
 
     await gatilho.click();
-    await portal.getByRole('menuitem', { name: 'Testar', exact: true }).click();
-    await portal.getByRole('status').filter({ hasText: NOME_SOFTWARE }).first().waitFor();
+    await portal.getByRole('menuitem', { name: 'Copiar chave', exact: true }).waitFor();
+    await portal.getByRole('menuitem', { name: 'Consultar situação', exact: true }).click();
+    const aviso = portal.getByRole('status').filter({ hasText: NOME_SOFTWARE });
+    await aviso.waitFor();
+    const texto = await aviso.innerText();
+    exigir(texto.includes('Chave ativa. Nenhum contato registrado. A conexão atual não foi testada.'), 'a consulta confundiu chave ativa com conexão atual');
     await print(portal, '04-integracao-tabela-ativa.png');
 
     await gatilho.click();

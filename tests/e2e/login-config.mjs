@@ -173,7 +173,7 @@ try {
     exigir((equipe.headers.get('cache-control') ?? '').includes('no-store'), 'GET /v1/plataforma/equipe sem cache-control no-store');
     const corpo = await equipe.json();
     const chaves = [...new Set(corpo.usuarios.flatMap((u) => Object.keys(u)))].sort();
-    exigir(JSON.stringify(chaves) === JSON.stringify(['email', 'id', 'nome', 'perfil', 'situacao', 'ultimo_acesso_em']), `campos da equipe: ${chaves.join(', ')}`);
+    exigir(JSON.stringify(chaves) === JSON.stringify(['data_nascimento', 'email', 'email_recuperacao', 'id', 'nome', 'perfil', 'permanente', 'situacao', 'ultimo_acesso_em']), `campos da equipe: ${chaves.join(', ')}`);
     exigir(!Object.keys(corpo).some((k) => proibido.test(k)), 'a raiz da resposta da equipe tem campo de segredo');
     exigir(corpo.usuarios.some((u) => u.email === sa.email && u.situacao === 'ativo' && u.ultimo_acesso_em), 'a API não devolve o superadmin ativo com último acesso');
     const eu = await (await fetch(`${dados.url}/v1/plataforma/auth/eu`, { headers: { cookie } })).json();
