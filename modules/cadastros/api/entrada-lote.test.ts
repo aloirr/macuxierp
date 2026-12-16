@@ -6,6 +6,7 @@ import { TRABALHO_ENTRADA_LOTE, type Trabalho } from '@macuxierp/platform-sdk';
 import { AuditoriaMemoria, FilaDeTrabalhosMemoria, OutboxMemoria } from '@macuxierp/platform-sdk/testes';
 import type { CorpoLote } from '@macuxierp/platform-sdk/hub-v1';
 import { describe, expect, it } from 'vitest';
+import { resultadoDoLoteRest } from '../domain/entrada/lote';
 import { EntradaMemoria } from './entrada-memoria';
 import { aplicarIrmasDaForma } from './carga-gravar';
 import { criarExecutorEntradaLote } from './entrada-lote';
@@ -84,6 +85,26 @@ describe('T-0057 C3: processamento do lote da entrada', () => {
     expect(JSON.stringify(l)).not.toMatch(/Segredo/);
     expect(t.entrada.cursores.get('conector-1|vendedor')?.cursor).toEqual({ alterado_em: '2026-11-25T10:00:00.000Z', external_id: 'V1' });
     expect(t.repos.vendedores.linhas.map((v) => v.external_id)).toEqual(['V1']);
+  });
+
+  it('explica a colisão de CNPJ e de código sem revelar nem vincular o cadastro existente', async () => {
+    const t = montar();
+    const data = '2026-11-25T10:00:00.000Z';
+    t.repos.filiais.linhas.push({ id: 'f-antiga', inativo: false, cnpj: '99000001000101', external_id: 'origem-filial' });
+    t.repos.produtos.linhas.push({ id: 'p-antigo', inativo: false, codigo: 'SKU-01', external_id: 'origem-produto' });
+    const filiais = structuredClone(t.repos.filiais.linhas);
+    const produtos = structuredClone(t.repos.produtos.linhas);
+    await t.rodar(await t.receber(corpo('filial', [filial(1, data)])));
+    await t.rodar(await t.receber(corpo('produto', [{ external_id: 'P1', ativo: true, alterado_em: data, sku: 'SKU-01', nome: 'Peça', unidade: 'UN' }])));
+    const lotes = await Promise.all(t.entrada.lotes.map((l) => t.entrada.lerLote('conector-1', l.id)));
+    const respostas = lotes.map((l) => resultadoDoLoteRest(l!, 10));
+    expect(respostas).toMatchObject([
+      { erros: [{ campo: 'cnpj', codigo: 'regra_invalida', mensagem: 'Já existe uma filial com este CNPJ e outro identificador externo.' }] },
+      { erros: [{ campo: 'codigo', codigo: 'regra_invalida', mensagem: 'Já existe um produto com este código e outro identificador externo.' }] },
+    ]);
+    expect(JSON.stringify(respostas)).not.toMatch(/origem-|99000001000101|SKU-01/);
+    expect(t.repos.filiais.linhas).toEqual(filiais);
+    expect(t.repos.produtos.linhas).toEqual(produtos);
   });
 
   it('RN-CAD-01: a filial nova do Hub não traz o CRT e é recusada em crt (campo_obrigatorio); o resto do lote segue', async () => {

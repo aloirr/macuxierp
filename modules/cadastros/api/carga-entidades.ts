@@ -90,8 +90,10 @@ export const estadoVazio = (p: Pick<Estado, 'c' | 'r' | 'gravar' | 'hoje' | 'lot
 });
 
 const mover = (linha: number, campo: string, codigo: string, motivo: string): Saida => ({ erros: [erroLinha(linha, campo, codigo, motivo)] });
-const conflito = (linha: number, campo: string): Saida =>
-  mover(linha, campo, 'CARGA_CONFLITO', 'A chave natural já pertence a outro cadastro com outro external_id');
+const conflito = (linha: number, campo: string, mensagemHub?: string): Saida => {
+  const erro = erroLinha(linha, campo, 'CARGA_CONFLITO', 'A chave natural já pertence a outro cadastro com outro external_id');
+  return { erros: [mensagemHub ? { ...erro, mensagem_hub: mensagemHub } : erro] };
+};
 
 const violacoes = (linha: number, v: readonly { rn: string; campo: string; mensagem: string }[]): Saida => ({
   erros: v.map((x) => erroDeViolacao(linha, x as never)),
@@ -155,7 +157,7 @@ async function filial(l: LinhaFilial, st: Estado): Promise<Saida> {
   const d = l.dados;
   const e = l.endereco ?? {};
   const { ex, adotar, conflito: cf } = await casar(repo, l.external_id, 'cnpj', d.cnpj);
-  if (cf) return conflito(l.linha, 'cnpj');
+  if (cf) return conflito(l.linha, 'cnpj', 'Já existe uma filial com este CNPJ e outro identificador externo.');
   if (ex) {
     const alvo = { tipo: 'filial' as const, id: ex.id };
     const patch: Dict = { ...d, ...e, ...ativoPatch(l.ativo), ...(adotar ? { external_id: l.external_id } : {}) };
@@ -470,7 +472,7 @@ async function produto(l: LinhaProduto, st: Estado): Promise<Saida> {
   const repo = st.r.produtos;
   const { arvore_catalogo: arvoreCatalogo, ...d } = l.dados;
   const { ex, adotar, conflito: cf } = await casar(repo, l.external_id, 'codigo', d.codigo);
-  if (cf) return conflito(l.linha, 'codigo');
+  if (cf) return conflito(l.linha, 'codigo', 'Já existe um produto com este código e outro identificador externo.');
   if (l.desconto_maximo_bp !== undefined) st.descontos.set(l.external_id, l.desconto_maximo_bp);
 
   // ADR 0035: `arvore_catalogo` (array não vazio = upsert hierárquico; null/[] = desvincula; undefined = não altera).
