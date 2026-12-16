@@ -1,16 +1,18 @@
-name: Consultas da VM do ERP
+name: Consultas da VM do ERP e recuperação do Mail
 
 on:
   workflow_dispatch:
     inputs:
       consulta:
         type: choice
-        description: Capacidade e email são leituras. Superadmin retorna uma máscara e grava somente a auditoria.
+        description: Apenas corrigir-mail grava a integração e reativa o webhook. Superadmin e Mail têm auditoria.
         default: capacidade
         options:
           - capacidade
           - email
           - superadmin
+          - verificar-mail
+          - corrigir-mail
       destinatario:
         type: string
         description: Chave pública age para cifrar o relatório
@@ -37,7 +39,9 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-          sparse-checkout: .github/scripts
+          sparse-checkout: |
+            .github/scripts
+            packages/platform-sdk/src
 
       - name: Verificar o coletor e a chave pública antes do acesso
         id: validar
@@ -52,8 +56,13 @@ jobs:
             capacidade|'') coletor=capacidade.py; arquivo=capacidade.json.age; nome=capacidade-vm ;;
             email) coletor=diagnostico_email.py; arquivo=diagnostico-email.json.age; nome=diagnostico-email ;;
             superadmin) coletor=superadmin_mascarado.py; arquivo=superadmin.json.age; nome=superadmin-mascarado ;;
+            verificar-mail|corrigir-mail) coletor=operacao_mail.py; arquivo=mail.json.age; nome=mail-institucional ;;
             *) exit 2 ;;
           esac
+          if [[ "$coletor" == operacao_mail.py ]]; then
+            # Só fontes versionadas e a seleção fechada, sem credenciais da VM neste passo.
+            python3 -I -B .github/scripts/recuperar_mail.py "$CONSULTA" > ".github/scripts/$coletor"
+          fi
           test -s ".github/scripts/$coletor"
           printf 'coletor=%s\narquivo=%s\nnome=%s\n' "$coletor" "$arquivo" "$nome" >> "$GITHUB_OUTPUT"
           cd "$RUNNER_TEMP"
@@ -63,7 +72,7 @@ jobs:
           tar -xzf age.tar.gz age/age
           age/age -r "$DESTINATARIO" </dev/null >/dev/null
 
-      - name: Executar a consulta selecionada e cifrar no runner
+      - name: Executar a operação selecionada e cifrar no runner
         shell: bash
         env:
           COLETOR: ${{ steps.validar.outputs.coletor }}
@@ -108,6 +117,7 @@ jobs:
             "$RUNNER_TEMP/age/age" -r "$DESTINATARIO" -o "$RUNNER_TEMP/$ARQUIVO"
 
       - name: Guardar somente o relatório cifrado por um dia
+        if: ${{ success() || (failure() && steps.validar.outputs.coletor == 'operacao_mail.py') }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ${{ steps.validar.outputs.nome }}
