@@ -245,11 +245,16 @@ describe.skipIf(!PG_DISPONIVEL)('banco macuxierp — Macuxi Mail email_secundari
           { papel: MAIL },
         ),
       )[0]!,
-    ) as { deve_trocar_senha: boolean; bloqueada_ate: string | null; falhas_login: number; senha_temporaria_hash: string };
+    ) as { deve_trocar_senha: boolean; bloqueada_ate: string | null; falhas_login: number; senha_temporaria_hash: string | null };
     expect(aposConsumo.deve_trocar_senha).toBe(true);
     expect(aposConsumo.bloqueada_ate).toBeNull();
     expect(aposConsumo.falhas_login).toBe(0);
-    expect(aposConsumo.senha_temporaria_hash).toBe(HASH_TEMP_2);
+    // 0158: uso único limpa senha_temporaria_hash imediatamente no consumo
+    expect(aposConsumo.senha_temporaria_hash).toBeNull();
+    const reuso = linhas(
+      rodarComo(banco.conexao, `SELECT mail.consumir_senha_temporaria('${contaId}'::uuid);`, { papel: MAIL }),
+    )[0];
+    expect(reuso).toBe('f');
 
     // 4) Trocar senha via mail.trocar_senha limpa temporária e desliga deve_trocar_senha
     rodarComo(banco.conexao, `SELECT mail.trocar_senha('${contaId}'::uuid, '${HASH_B}');`, { papel: MAIL });

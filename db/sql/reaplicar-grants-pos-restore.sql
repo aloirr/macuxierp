@@ -494,8 +494,8 @@ GRANT INSERT (id, tenant_id, usuario_id, acao, entidade, entidade_id, antes, dep
 GRANT INSERT (id, tenant_id, usuario_id, acao, entidade, entidade_id, antes, depois, request_id, ocorrido_em, created_at, updated_at, deleted_at, external_id) ON TABLE plataforma.auditoria TO macuxierp_worker;
 GRANT UPDATE (publicado_em, tentativas, proximo_em, erro) ON TABLE plataforma.evento TO macuxierp_worker;
 GRANT SELECT (id, tenant_id, chave, rota, hash_corpo, status, expira_em, created_at, updated_at, deleted_at, external_id) ON TABLE plataforma.idempotencia TO macuxierp_leitura;
-GRANT INSERT (id, tenant_id, email, nome, senha_hash, perfil, filial_ids, ativo, falhas_login, bloqueado_ate, ultimo_acesso_em, created_at, updated_at, deleted_at, external_id, deve_trocar_senha, senha_temporaria_hash, senha_temporaria_expira_em, acessa_sistema, telefone, superior_id, perfil_acesso_id) ON TABLE plataforma.usuario TO macuxierp_app;
-GRANT UPDATE (email, nome, senha_hash, perfil, filial_ids, ativo, falhas_login, bloqueado_ate, ultimo_acesso_em, updated_at, deleted_at, external_id, deve_trocar_senha, senha_temporaria_hash, senha_temporaria_expira_em, acessa_sistema, telefone, superior_id, perfil_acesso_id, foto_data_url) ON TABLE plataforma.usuario TO macuxierp_app;
+GRANT INSERT (id, tenant_id, email, nome, senha_hash, perfil, filial_ids, ativo, falhas_login, bloqueado_ate, ultimo_acesso_em, created_at, updated_at, deleted_at, external_id, deve_trocar_senha, senha_temporaria_hash, senha_temporaria_expira_em, acessa_sistema, telefone, superior_id, perfil_acesso_id, data_nascimento, email_recuperacao) ON TABLE plataforma.usuario TO macuxierp_app;
+GRANT UPDATE (email, nome, senha_hash, perfil, filial_ids, ativo, falhas_login, bloqueado_ate, ultimo_acesso_em, updated_at, deleted_at, external_id, deve_trocar_senha, senha_temporaria_hash, senha_temporaria_expira_em, acessa_sistema, telefone, superior_id, perfil_acesso_id, foto_data_url, data_nascimento, email_recuperacao, recuperacao_falhas, recuperacao_bloqueado_ate) ON TABLE plataforma.usuario TO macuxierp_app;
 GRANT SELECT (id, tenant_id, email, nome, perfil, filial_ids, ativo, falhas_login, bloqueado_ate, ultimo_acesso_em, created_at, updated_at, deleted_at, external_id, deve_trocar_senha, acessa_sistema, superior_id, perfil_acesso_id) ON TABLE plataforma.usuario TO macuxierp_leitura;
 GRANT SELECT (id, tenant_id, email, nome, perfil, filial_ids, ativo, falhas_login, bloqueado_ate, ultimo_acesso_em, created_at, updated_at, deleted_at, external_id, deve_trocar_senha, acessa_sistema, telefone, superior_id, perfil_acesso_id) ON TABLE plataforma.usuario TO macuxierp_worker;
 
@@ -577,6 +577,7 @@ GRANT EXECUTE ON FUNCTION integracao_fdv.portal_testar(uuid,text) TO macuxierp_c
 GRANT EXECUTE ON FUNCTION integracao_fdv.portal_zerar_espelho(uuid,text[],text) TO macuxierp_config;
 GRANT EXECUTE ON FUNCTION mail.autenticar_por_email(text) TO macuxierp_mail;
 GRANT EXECUTE ON FUNCTION mail.confirmar_segundo_fator_sessao(uuid,bigint) TO macuxierp_mail;
+GRANT EXECUTE ON FUNCTION mail.consultar_recuperacao(text) TO macuxierp_mail;
 GRANT EXECUTE ON FUNCTION mail.consumir_senha_temporaria(uuid) TO macuxierp_mail;
 GRANT EXECUTE ON FUNCTION mail.conta_atual() TO macuxierp_mail;
 GRANT EXECUTE ON FUNCTION mail.criar_sessao(uuid,text,boolean,timestamp with time zone) TO macuxierp_mail;
@@ -584,13 +585,16 @@ GRANT EXECUTE ON FUNCTION mail.entregar_mensagem_inbound(uuid,uuid,text,text,tex
 GRANT EXECUTE ON FUNCTION mail.gravar_senha_temporaria(text,text,timestamp with time zone) TO macuxierp_mail;
 GRANT EXECUTE ON FUNCTION mail.ler_config_ativa_motor() TO macuxierp_mail;
 GRANT EXECUTE ON FUNCTION mail.limpar_senha_temporaria_ao_trocar() TO macuxierp_mail;
+GRANT EXECUTE ON FUNCTION mail.obter_hashes_para_troca(uuid) TO macuxierp_mail;
 GRANT EXECUTE ON FUNCTION mail.pode_acessar_caixa(uuid,uuid) TO macuxierp_mail;
 GRANT EXECUTE ON FUNCTION mail.pode_enviar_caixa(uuid,uuid) TO macuxierp_mail;
+GRANT EXECUTE ON FUNCTION mail.proteger_conta_permanente() TO macuxierp_mail;
 GRANT EXECUTE ON FUNCTION mail.registrar_evento_entrega(text,text,text,text,text,text,text,text,jsonb,timestamp with time zone) TO macuxierp_mail;
 GRANT EXECUTE ON FUNCTION mail.registrar_tentativa_login(uuid,boolean) TO macuxierp_mail;
 GRANT EXECUTE ON FUNCTION mail.resolver_destinatarios(text[]) TO macuxierp_mail;
 GRANT EXECUTE ON FUNCTION mail.sessao_por_token(text) TO macuxierp_mail;
 GRANT EXECUTE ON FUNCTION mail.trocar_senha(uuid,text) TO macuxierp_mail;
+GRANT EXECUTE ON FUNCTION mail.validar_e_gravar_senha_temporaria(text,text,date,text,timestamp with time zone) TO macuxierp_mail;
 GRANT EXECUTE ON FUNCTION pedido.portal_usos_cadastros(uuid,jsonb) TO macuxierp_config;
 GRANT EXECUTE ON FUNCTION pedido.portal_zeragem_fatos(uuid) TO macuxierp_config;
 GRANT EXECUTE ON FUNCTION pedido.portal_zerar(uuid,jsonb,text) TO macuxierp_config;
@@ -637,6 +641,7 @@ GRANT EXECUTE ON FUNCTION plataforma.empresa_salvar_ficha(uuid,jsonb,text) TO ma
 GRANT EXECUTE ON FUNCTION plataforma.empresa_situacao(uuid,text,text,text) TO macuxierp_config;
 GRANT EXECUTE ON FUNCTION plataforma.empresa_trocar_cnpj(uuid,text,text) TO macuxierp_config;
 GRANT EXECUTE ON FUNCTION plataforma.empresa_usuario_criar(uuid,text,text,text,text,uuid[],text) TO macuxierp_config;
+GRANT EXECUTE ON FUNCTION plataforma.empresa_usuario_criar_completo(uuid,text,text,text,text,uuid[],text,date,text) TO macuxierp_config;
 GRANT EXECUTE ON FUNCTION plataforma.empresa_usuario_editar(uuid,uuid,jsonb,text) TO macuxierp_config;
 GRANT EXECUTE ON FUNCTION plataforma.empresa_usuario_editar(uuid,uuid,jsonb,text,text,text,text) TO macuxierp_config;
 GRANT EXECUTE ON FUNCTION plataforma.empresa_usuario_email(uuid,uuid) TO macuxierp_config;
@@ -648,10 +653,13 @@ GRANT EXECUTE ON FUNCTION plataforma.empresa_usuarios_listar(uuid) TO macuxierp_
 GRANT EXECUTE ON FUNCTION plataforma.empresas_listar(text,uuid,integer) TO macuxierp_config;
 GRANT EXECUTE ON FUNCTION plataforma.equipe_auditoria(integer) TO macuxierp_config;
 GRANT EXECUTE ON FUNCTION plataforma.equipe_criar(text,text,text,text,text) TO macuxierp_config;
+GRANT EXECUTE ON FUNCTION plataforma.equipe_criar_completo(text,text,text,text,text,date,text) TO macuxierp_config;
 GRANT EXECUTE ON FUNCTION plataforma.equipe_editar(uuid,text,text,text) TO macuxierp_config;
 GRANT EXECUTE ON FUNCTION plataforma.equipe_editar(uuid,text,text,text,text,text,text,text) TO macuxierp_config;
+GRANT EXECUTE ON FUNCTION plataforma.equipe_editar_recuperacao(uuid,date,boolean,text,boolean,text) TO macuxierp_config;
 GRANT EXECUTE ON FUNCTION plataforma.equipe_enviar_senha_temporaria(uuid,text,text) TO macuxierp_config;
 GRANT EXECUTE ON FUNCTION plataforma.equipe_listar() TO macuxierp_config;
+GRANT EXECUTE ON FUNCTION plataforma.equipe_listar_completo() TO macuxierp_config;
 GRANT EXECUTE ON FUNCTION plataforma.equipe_situacao(uuid,boolean,text) TO macuxierp_config;
 GRANT EXECUTE ON FUNCTION plataforma.filiais_do_tenant(uuid[]) TO macuxierp_app;
 GRANT EXECUTE ON FUNCTION plataforma.garantir_vendedor_sem_acesso(uuid,text,uuid,text,boolean) TO macuxierp_app, macuxierp_worker;
@@ -704,6 +712,7 @@ GRANT EXECUTE ON FUNCTION plataforma.programa_excluir(uuid,text) TO macuxierp_co
 GRANT EXECUTE ON FUNCTION plataforma.programas_listar() TO macuxierp_config;
 GRANT EXECUTE ON FUNCTION plataforma.proibir_alteracao() TO macuxierp_app, macuxierp_config, macuxierp_leitura, macuxierp_worker;
 GRANT EXECUTE ON FUNCTION plataforma.proteger_arquivo_imutavel() TO macuxierp_app, macuxierp_config, macuxierp_leitura, macuxierp_worker;
+GRANT EXECUTE ON FUNCTION plataforma.proteger_superadmin_permanente() TO macuxierp_app, macuxierp_config, macuxierp_leitura, macuxierp_worker;
 GRANT EXECUTE ON FUNCTION plataforma.sa_gravar_assinatura(uuid,uuid,text,jsonb,boolean,uuid) TO macuxierp_config;
 GRANT EXECUTE ON FUNCTION plataforma.sa_ler_assinatura(uuid) TO macuxierp_config;
 GRANT EXECUTE ON FUNCTION plataforma.sa_listar_planos() TO macuxierp_config;
@@ -712,6 +721,7 @@ GRANT EXECUTE ON FUNCTION plataforma.sa_trocar_plano(uuid,uuid,text,jsonb,intege
 GRANT EXECUTE ON FUNCTION plataforma.sessao_familia_estado(uuid,uuid,interval,interval) TO macuxierp_app;
 GRANT EXECUTE ON FUNCTION plataforma.sessao_tempos() TO macuxierp_app;
 GRANT EXECUTE ON FUNCTION plataforma.sessao_tocar(uuid,boolean,interval,interval) TO macuxierp_app;
+GRANT EXECUTE ON FUNCTION plataforma.sincronizar_mail_da_identidade() TO macuxierp_app, macuxierp_config, macuxierp_leitura, macuxierp_worker;
 GRANT EXECUTE ON FUNCTION plataforma.subordinados(uuid) TO macuxierp_app, macuxierp_worker;
 GRANT EXECUTE ON FUNCTION plataforma.superadmin_abrir_sessao(uuid,plataforma.sha256_hex,timestamp with time zone) TO macuxierp_config;
 GRANT EXECUTE ON FUNCTION plataforma.superadmin_abrir_sessao_pelo_bko(plataforma.sha256_hex,plataforma.sha256_hex,timestamp with time zone) TO macuxierp_config;
@@ -728,6 +738,10 @@ GRANT EXECUTE ON FUNCTION plataforma.superadmin_foto_perfil_ler() TO macuxierp_c
 GRANT EXECUTE ON FUNCTION plataforma.suporte_garantir_caixa_interna() TO macuxierp_app, macuxierp_config;
 GRANT EXECUTE ON FUNCTION plataforma.suporte_registrar_chamado(jsonb) TO macuxierp_app, macuxierp_config;
 GRANT EXECUTE ON FUNCTION plataforma.superadmin_para_login(text) TO macuxierp_config;
+GRANT EXECUTE ON FUNCTION plataforma.superadmin_recuperacao_consultar(text) TO macuxierp_config;
+GRANT EXECUTE ON FUNCTION plataforma.superadmin_recuperacao_limpar_falhas(uuid) TO macuxierp_config;
+GRANT EXECUTE ON FUNCTION plataforma.superadmin_recuperacao_registrar_falha(uuid) TO macuxierp_config;
+GRANT EXECUTE ON FUNCTION plataforma.superadmin_recuperacao_salvar_email(uuid,text) TO macuxierp_config;
 GRANT EXECUTE ON FUNCTION plataforma.superadmin_recuperacao_usar(integer) TO macuxierp_config;
 GRANT EXECUTE ON FUNCTION plataforma.superadmin_registrar_falha(uuid,integer,timestamp with time zone) TO macuxierp_config;
 GRANT EXECUTE ON FUNCTION plataforma.superadmin_sair(uuid) TO macuxierp_config;
