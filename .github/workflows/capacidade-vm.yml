@@ -1,15 +1,16 @@
-name: Capacidade da VM (somente leitura)
+name: Consultas da VM do ERP
 
 on:
   workflow_dispatch:
     inputs:
       consulta:
         type: choice
-        description: Consulta de leitura (email verifica ERP e Macuxi Mail sem enviar mensagens)
+        description: Capacidade e email são leituras. Superadmin retorna uma máscara e grava somente a auditoria.
         default: capacidade
         options:
           - capacidade
           - email
+          - superadmin
       destinatario:
         type: string
         description: Chave pública age para cifrar o relatório
@@ -50,6 +51,7 @@ jobs:
           case "$CONSULTA" in
             capacidade|'') coletor=capacidade.py; arquivo=capacidade.json.age; nome=capacidade-vm ;;
             email) coletor=diagnostico_email.py; arquivo=diagnostico-email.json.age; nome=diagnostico-email ;;
+            superadmin) coletor=superadmin_mascarado.py; arquivo=superadmin.json.age; nome=superadmin-mascarado ;;
             *) exit 2 ;;
           esac
           test -s ".github/scripts/$coletor"
