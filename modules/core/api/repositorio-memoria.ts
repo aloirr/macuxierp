@@ -159,7 +159,18 @@ export class RepositorioCoreMemoria implements RepositorioCore {
     if (u.email && this.emailsEmOutrasContas.has(u.email)) throw erros.emailEmUso();
     // Simula o índice do external_id (0001), que vale também para o usuário excluído.
     if (u.external_id && this.usuarios.some((x) => x.external_id === u.external_id)) throw erros.conflito(MENSAGEM_EXTERNAL_ID_EM_USO);
-    const linha = { ...u, senha_hash: u.senha_hash ?? '', acessa_sistema: u.acessa_sistema ?? true, telefone: u.telefone ?? null, superior_id: u.superior_id ?? null, ultimo_acesso_em: null, updated_at: agora, deve_trocar_senha: true };
+    const linha = {
+      ...u,
+      senha_hash: u.senha_hash ?? '',
+      acessa_sistema: u.acessa_sistema ?? true,
+      telefone: u.telefone ?? null,
+      data_nascimento: u.data_nascimento ?? null,
+      email_recuperacao: u.email_recuperacao ?? null,
+      superior_id: u.superior_id ?? null,
+      ultimo_acesso_em: null,
+      updated_at: agora,
+      deve_trocar_senha: true,
+    };
     this.usuarios.push(linha);
     this.registrarSuperior(linha, null, agora);
     return linha;

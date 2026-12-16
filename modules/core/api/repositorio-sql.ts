@@ -33,7 +33,8 @@ import type {
 /** RN-CORE-05: texto fixo, sem eco do external_id. */
 export const MENSAGEM_EXTERNAL_ID_EM_USO = 'O identificador externo já pertence a um usuário desta empresa (inclusive excluído)';
 
-const COLUNAS_USUARIO = 'id, nome, email::text AS email, perfil, filial_ids, ativo, external_id, acessa_sistema, telefone, superior_id, ultimo_acesso_em, bloqueado_ate, updated_at';
+const COLUNAS_USUARIO =
+  "id, nome, email::text AS email, perfil, filial_ids, ativo, external_id, acessa_sistema, telefone, to_char(data_nascimento, 'YYYY-MM-DD') AS data_nascimento, email_recuperacao, superior_id, ultimo_acesso_em, bloqueado_ate, updated_at";
 const COLUNAS_CERTIFICADO = 'id, filial_id, titular, cnpj::text AS cnpj, valido_de, valido_ate, impressao_digital::text AS impressao_digital, ativo, origem';
 const COLUNAS_EMPRESA = 'id, razao_social, nome_fantasia, cnpj::text AS cnpj, ie, updated_at';
 
@@ -183,9 +184,23 @@ export class RepositorioCoreSql implements RepositorioCore {
     const [linha] = await tx
       .consultar<LinhaUsuario>(
       // T-0052: a senha inicial é provisória, então o primeiro acesso exige a troca.
-      `INSERT INTO plataforma.usuario (id, tenant_id, email, nome, senha_hash, perfil, filial_ids, ativo, external_id, deve_trocar_senha, acessa_sistema, telefone, superior_id)
-       VALUES ($1, plataforma.tenant_atual(), $2, $3, $4, $5, $6::uuid[], $7, $8, $4::text IS NOT NULL, $9, $10, $11) RETURNING ${COLUNAS_USUARIO}`,
-      [u.id, u.email, u.nome, u.senha_hash, u.perfil, u.filial_ids, u.ativo, u.external_id, u.acessa_sistema ?? true, u.telefone ?? null, u.superior_id ?? null],
+      `INSERT INTO plataforma.usuario (id, tenant_id, email, nome, senha_hash, perfil, filial_ids, ativo, external_id, deve_trocar_senha, acessa_sistema, telefone, data_nascimento, email_recuperacao, superior_id)
+       VALUES ($1, plataforma.tenant_atual(), $2, $3, $4, $5, $6::uuid[], $7, $8, $4::text IS NOT NULL, $9, $10, $11::date, $12, $13) RETURNING ${COLUNAS_USUARIO}`,
+      [
+        u.id,
+        u.email,
+        u.nome,
+        u.senha_hash,
+        u.perfil,
+        u.filial_ids,
+        u.ativo,
+        u.external_id,
+        u.acessa_sistema ?? true,
+        u.telefone ?? null,
+        u.data_nascimento ?? null,
+        u.email_recuperacao ?? null,
+        u.superior_id ?? null,
+      ],
     )
       .catch((e: unknown) => {
         // RN-CORE-18 (0079): o índice global pega o e-mail de outra empresa, que a RLS esconde da busca da rota.
@@ -208,17 +223,36 @@ export class RepositorioCoreSql implements RepositorioCore {
   }
 
   async atualizarUsuario(tx: Transacao, id: string, p: PatchUsuario, _agora?: Date, token?: Date): Promise<LinhaUsuario | null> {
-    // Nulos explícitos (limpar telefone, tirar o superior) vão por "tem a chave?" + valor; o resto segue o COALESCE.
+    // Nulos explícitos (limpar telefone, data_nascimento, email_recuperacao, tirar o superior) vão por "tem a chave?" + valor; o resto segue o COALESCE.
     const [linha] = await tx.consultar<LinhaUsuario>(
       `UPDATE plataforma.usuario SET
          nome = COALESCE($2, nome), perfil = COALESCE($3, perfil), filial_ids = COALESCE($4::uuid[], filial_ids),
          ativo = COALESCE($5, ativo), email = COALESCE($6, email), acessa_sistema = COALESCE($7, acessa_sistema),
          telefone = CASE WHEN $8::boolean THEN $9 ELSE telefone END,
          superior_id = CASE WHEN $10::boolean THEN $11::uuid ELSE superior_id END,
-         senha_hash = COALESCE($12, senha_hash), deve_trocar_senha = CASE WHEN $12::text IS NOT NULL THEN true ELSE deve_trocar_senha END
-       WHERE id = $1 AND deleted_at IS NULL AND ($13::timestamptz IS NULL OR ${igualToken(13)}) RETURNING ${COLUNAS_USUARIO}`,
-      [id, p.nome ?? null, p.perfil ?? null, p.filial_ids ?? null, p.ativo ?? null, p.email ?? null, p.acessa_sistema ?? null,
-        p.telefone !== undefined, p.telefone ?? null, p.superior_id !== undefined, p.superior_id ?? null, p.senha_hash ?? null, token ?? null],
+         senha_hash = COALESCE($12, senha_hash), deve_trocar_senha = CASE WHEN $12::text IS NOT NULL THEN true ELSE deve_trocar_senha END,
+         data_nascimento = CASE WHEN $13::boolean THEN $14::date ELSE data_nascimento END,
+         email_recuperacao = CASE WHEN $15::boolean THEN $16 ELSE email_recuperacao END
+       WHERE id = $1 AND deleted_at IS NULL AND ($17::timestamptz IS NULL OR ${igualToken(17)}) RETURNING ${COLUNAS_USUARIO}`,
+      [
+        id,
+        p.nome ?? null,
+        p.perfil ?? null,
+        p.filial_ids ?? null,
+        p.ativo ?? null,
+        p.email ?? null,
+        p.acessa_sistema ?? null,
+        p.telefone !== undefined,
+        p.telefone ?? null,
+        p.superior_id !== undefined,
+        p.superior_id ?? null,
+        p.senha_hash ?? null,
+        p.data_nascimento !== undefined,
+        p.data_nascimento ?? null,
+        p.email_recuperacao !== undefined,
+        p.email_recuperacao ?? null,
+        token ?? null,
+      ],
     ).catch((e: unknown) => {
       if (ehEmailEmUso(e)) throw erros.emailEmUso();
       throw e;

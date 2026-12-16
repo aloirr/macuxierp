@@ -1,8 +1,39 @@
 /**
- * "Esqueci a senha" (RN-CORE-13): senha temporária de uso único, em paralelo à senha atual, com validade em horas.
+ * "Esqueci a senha" (RN-CORE-13) e recuperação inteligente unificada (3 passos + data de nascimento + e-mail de
+ * recuperação + trava brute-force 5 falhas / 15 min).
  * A senha mínima (8 caracteres) e a temporária gerada vêm de RN-CORE-10 (`regrasDescumpridas` do SDK e
  * `gerarSenhaProvisoria` em `usuarios.ts`); nada é duplicado aqui.
  */
+
+import {
+  BLOQUEIO_RECUPERACAO_MINUTOS,
+  MAX_FALHAS_RECUPERACAO,
+  avaliarRecuperacaoUnificada,
+  converterDataBrParaIso,
+  converterIsoParaDataBr,
+  mascararEmailRecuperacao,
+  normalizarDataNascimento,
+  validarDataNascimentoCalendario,
+  type ContaRecuperacaoUnificada,
+  type EntradaRecuperacaoUnificada,
+  type ResultadoRecuperacaoUnificada,
+} from '@macuxierp/platform-sdk';
+
+export {
+  BLOQUEIO_RECUPERACAO_MINUTOS,
+  MAX_FALHAS_RECUPERACAO,
+  avaliarRecuperacaoUnificada,
+  converterDataBrParaIso,
+  converterIsoParaDataBr,
+  converterIsoParaDataBr as converterDataIsoParaBr,
+  mascararEmailRecuperacao,
+  normalizarDataNascimento,
+  normalizarDataNascimento as normalizarDataNascimentoIso,
+  validarDataNascimentoCalendario,
+  type ContaRecuperacaoUnificada,
+  type EntradaRecuperacaoUnificada,
+  type ResultadoRecuperacaoUnificada,
+};
 
 export interface UsuarioSenhaEsquecida {
   ativo: boolean;

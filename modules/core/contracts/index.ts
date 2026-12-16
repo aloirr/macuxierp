@@ -3,7 +3,7 @@
  * Mudança incompatível = nova versão do contrato (@2) + ADR + recado aos consumidores.
  * JSON em snake_case, igual às colunas (desenho T-0002, seção 3).
  */
-import { Cnpj, ConsultaLista, EmailUsuario, FUSO_PADRAO, MODULOS, paginaDe, PERFIS } from '@macuxierp/platform-sdk';
+import { Cnpj, ConsultaLista, DataNascimentoIso, EmailUsuario, FUSO_PADRAO, MODULOS, paginaDe, PERFIS } from '@macuxierp/platform-sdk';
 import { z } from 'zod';
 import { FORMATO_FICHA } from './ficha-receita';
 import { MENSAGEM_FILIAL_DO_USUARIO, SituacaoUsuario } from './usuarios-config';
@@ -71,6 +71,10 @@ export * from './usuarios-config';
 export * from './escopo-hierarquia';
 export * from './perfis-acesso';
 
+export { DataNascimentoIso };
+
+const EmailRecuperacaoOpcional = z.union([EmailUsuario, z.literal('')]).transform((v) => (v === '' ? null : v)).nullable();
+
 // Usuários (RF-CORE-02)
 export const Usuario = z.object({
   id: Id,
@@ -83,6 +87,8 @@ export const Usuario = z.object({
   /** ADR 0025, RN-CORE-46: ausente = acessa (resposta antiga). */
   acessa_sistema: z.boolean().optional(),
   telefone: Telefone.nullable().optional(),
+  data_nascimento: DataNascimentoIso.nullable().optional(),
+  email_recuperacao: EmailUsuario.nullable().optional(),
   /** RN-CORE-43: superior imediato; RN-CORE-45: gerente herdado, só leitura. */
   superior: ResumoUsuario.nullable().optional(),
   gerente: ResumoUsuario.nullable().optional(),
@@ -99,7 +105,7 @@ export type Usuario = z.infer<typeof Usuario>;
  * (`avaliarFiliaisDoUsuario`), com 422 e "Escolha ao menos uma filial.". Os schemas de cliente (`UsuarioCriar`,
  * `UsuarioEditar`) exigem uma filial no formulário, antes de chamar a API.
  */
-export const UsuarioCriarCorpo = z.object({
+const UsuarioCriarBase = z.object({
   nome: z.string().trim().min(2).max(80),
   email: EmailUsuario.optional(),
   perfil: Perfil,
@@ -108,9 +114,21 @@ export const UsuarioCriarCorpo = z.object({
   /** ADR 0025: ausente = acessa e sem superior (aditivo, sem quebrar o cliente de hoje); o domain recusa acessa_sistema sem e-mail (RN-CORE-46). */
   acessa_sistema: z.boolean().optional(),
   telefone: Telefone.optional(),
+  data_nascimento: DataNascimentoIso.nullable().optional(),
+  email_recuperacao: EmailRecuperacaoOpcional.optional(),
   superior_id: Id.nullable().optional(),
 });
-export const UsuarioCriar = UsuarioCriarCorpo.extend({ filial_ids: z.array(Id).min(1, MENSAGEM_FILIAL_DO_USUARIO) });
+const emailRecuperacaoDistinto = (d: { email?: string | undefined; email_recuperacao?: string | null | undefined }) =>
+  !d.email || !d.email_recuperacao || d.email_recuperacao.toLowerCase() !== d.email.toLowerCase();
+const erroEmailRecuperacaoIgual = {
+  path: ['email_recuperacao'],
+  message: 'O e-mail de recuperação não pode ser igual ao e-mail de acesso.',
+};
+export const UsuarioCriarCorpo = UsuarioCriarBase.refine(emailRecuperacaoDistinto, erroEmailRecuperacaoIgual);
+export const UsuarioCriar = UsuarioCriarBase.extend({ filial_ids: z.array(Id).min(1, MENSAGEM_FILIAL_DO_USUARIO) }).refine(
+  emailRecuperacaoDistinto,
+  erroEmailRecuperacaoIgual,
+);
 export type UsuarioCriar = z.infer<typeof UsuarioCriar>;
 
 const camposUsuarioEditar = {
@@ -121,17 +139,30 @@ const camposUsuarioEditar = {
   acessa_sistema: z.boolean(),
   email: EmailUsuario,
   telefone: Telefone.nullable(),
+  data_nascimento: DataNascimentoIso.nullable(),
+  email_recuperacao: EmailRecuperacaoOpcional,
   superior_id: Id.nullable(),
   updated_at: Instante,
   /** RN-CORE-56: a senha de quem edita, obrigatória só com `email` (a rota separa o campo; nunca vai a log, auditoria nem resposta). */
   senha_confirmacao: z.string().max(128),
 };
 const algoParaAlterar = (v: Record<string, unknown>) => Object.keys(v).some((k) => k !== 'updated_at' && k !== 'senha_confirmacao');
-export const UsuarioEditarCorpo = z.object(camposUsuarioEditar).partial().refine(algoParaAlterar, { message: 'Nada para alterar' });
+export const UsuarioEditarCorpo = z
+  .object(camposUsuarioEditar)
+  .partial()
+  .refine(algoParaAlterar, { message: 'Nada para alterar' })
+  .refine(
+    (d) => !d.email || !d.email_recuperacao || d.email_recuperacao.toLowerCase() !== d.email.toLowerCase(),
+    { path: ['email_recuperacao'], message: 'O e-mail de recuperação não pode ser igual ao e-mail de acesso.' },
+  );
 export const UsuarioEditar = z
   .object({ ...camposUsuarioEditar, filial_ids: z.array(Id).min(1, MENSAGEM_FILIAL_DO_USUARIO) })
   .partial()
-  .refine(algoParaAlterar, { message: 'Nada para alterar' });
+  .refine(algoParaAlterar, { message: 'Nada para alterar' })
+  .refine(
+    (d) => !d.email || !d.email_recuperacao || d.email_recuperacao.toLowerCase() !== d.email.toLowerCase(),
+    { path: ['email_recuperacao'], message: 'O e-mail de recuperação não pode ser igual ao e-mail de acesso.' },
+  );
 export type UsuarioEditar = z.infer<typeof UsuarioEditar>;
 
 /**
