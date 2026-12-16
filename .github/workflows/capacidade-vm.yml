@@ -3,6 +3,13 @@ name: Capacidade da VM (somente leitura)
 on:
   workflow_dispatch:
     inputs:
+      consulta:
+        type: choice
+        description: Consulta de leitura (email verifica ERP e Macuxi Mail sem enviar mensagens)
+        default: capacidade
+        options:
+          - capacidade
+          - email
       destinatario:
         type: string
         description: Chave pública age para cifrar o relatório
@@ -32,13 +39,21 @@ jobs:
           sparse-checkout: .github/scripts
 
       - name: Verificar o coletor e a chave pública antes do acesso
+        id: validar
         shell: bash
         env:
+          CONSULTA: ${{ inputs.consulta }}
           DESTINATARIO: ${{ inputs.destinatario }}
         run: |
           set -euo pipefail
           [[ "$DESTINATARIO" =~ ^age1[a-z0-9]+$ ]]
-          test -s .github/scripts/capacidade.py
+          case "$CONSULTA" in
+            capacidade|'') coletor=capacidade.py; arquivo=capacidade.json.age; nome=capacidade-vm ;;
+            email) coletor=diagnostico_email.py; arquivo=diagnostico-email.json.age; nome=diagnostico-email ;;
+            *) exit 2 ;;
+          esac
+          test -s ".github/scripts/$coletor"
+          printf 'coletor=%s\narquivo=%s\nnome=%s\n' "$coletor" "$arquivo" "$nome" >> "$GITHUB_OUTPUT"
           cd "$RUNNER_TEMP"
           curl -fsSL --proto '=https' --max-time 60 \
             https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz -o age.tar.gz
@@ -46,9 +61,11 @@ jobs:
           tar -xzf age.tar.gz age/age
           age/age -r "$DESTINATARIO" </dev/null >/dev/null
 
-      - name: Ler um minuto de métricas da VM e cifrar no runner
+      - name: Executar a consulta selecionada e cifrar no runner
         shell: bash
         env:
+          COLETOR: ${{ steps.validar.outputs.coletor }}
+          ARQUIVO: ${{ steps.validar.outputs.arquivo }}
           CHAVE: ${{ secrets.PROD_SSH_KEY }}
           HOST: ${{ secrets.PROD_HOST }}
           USUARIO: ${{ secrets.PROD_USER }}
@@ -85,13 +102,13 @@ jobs:
           ssh -F /dev/null -T -i "$pasta/id" -o BatchMode=yes -o IdentitiesOnly=yes \
             -o StrictHostKeyChecking=yes -o HostKeyAlias=macuxierp-prod -o HostKeyAlgorithms=ssh-ed25519 \
             -o UserKnownHostsFile="$pasta/known_hosts" -o ConnectTimeout=20 -o ForwardAgent=no \
-            "$USUARIO@$HOST" 'python3 -I -B -' < .github/scripts/capacidade.py 2>/dev/null |
-            "$RUNNER_TEMP/age/age" -r "$DESTINATARIO" -o "$RUNNER_TEMP/capacidade.json.age"
+            "$USUARIO@$HOST" 'python3 -I -B -' < ".github/scripts/$COLETOR" 2>/dev/null |
+            "$RUNNER_TEMP/age/age" -r "$DESTINATARIO" -o "$RUNNER_TEMP/$ARQUIVO"
 
       - name: Guardar somente o relatório cifrado por um dia
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: capacidade-vm
-          path: ${{ runner.temp }}/capacidade.json.age
+          name: ${{ steps.validar.outputs.nome }}
+          path: ${{ runner.temp }}/${{ steps.validar.outputs.arquivo }}
           if-no-files-found: error
           retention-days: 1
