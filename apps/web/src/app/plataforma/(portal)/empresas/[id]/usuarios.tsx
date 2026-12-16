@@ -2,12 +2,13 @@
 import { type AcaoUsuario, type FilialConfig, type UsuarioConfig } from '@macuxierp/core/contracts';
 import { AVISO_ENVIO_SENHA, AVISO_SENHA_ENVIADA, AVISO_USUARIO, AVISO_USUARIO_CRIADO_COM_EMAIL } from '@/lib/usuarios-textos';
 import { PERFIS, type IsencaoLicenca } from '@macuxierp/platform-sdk';
-import { Chip, Dialogo, DialogoMotivo, MenuAcoes, ResultadoAcao, TabelaDensa, useResultado, type ColunaTabela } from '@macuxierp/ui';
+import { Chip, Dialogo, DialogoMotivo, MenuAcoes, ResultadoAcao, TabelaDensa, useResultado, type ColunaTabela, AsteriscoObrigatorio } from '@macuxierp/ui';
 import { useRouter } from 'next/navigation';
 import { useRef, useState, useTransition } from 'react';
 import { criarUsuarioAcao, editarUsuarioAcao, enviarSenhaTemporariaUsuarioAcao, excluirUsuarioAcao, inativarUsuarioAcao, marcarIsencaoLicencaAcao, reativarUsuarioAcao, redefinirSenhaUsuarioAcao } from '@/lib/acoes-cliente';
 import { ChavesIdempotencia } from '@/lib/config/chaves';
 import { alternarFilial, etiquetaUltimoAdmin, filiaisIniciais, filtrarUsuarios, itensDoMenuUsuario, podeEnviarSenha, montarEnvioUsuario, rotuloPerfil, seloDoUsuario, textoUltimoAcesso } from '@/lib/config/usuarios';
+import { converterDataParaIso, converterIsoParaDataBr, mascararDataBr } from '@/lib/esqueci-resultado';
 import { resultadoErro, resultadoSucesso } from '@/lib/resultado-acao';
 
 /**
@@ -177,6 +178,8 @@ export function FormularioUsuario({ empresaId, filiais, formulario, primeiro, pl
   const edicao = formulario.tipo === 'editar' ? formulario.usuario : null;
   const [nome, setNome] = useState(edicao?.nome ?? '');
   const [email, setEmail] = useState('');
+  const [dataNascimento, setDataNascimento] = useState(() => converterIsoParaDataBr(edicao?.data_nascimento));
+  const [emailRecuperacao, setEmailRecuperacao] = useState(() => edicao?.email_recuperacao ?? '');
   const [senha, setSenha] = useState('');
   const [perfil, setPerfil] = useState<string>(edicao?.perfil ?? (primeiro ? 'administrador' : 'leitura'));
   const [isencao, setIsencao] = useState<IsencaoLicenca | ''>(() => edicao?.isencao_licenca ?? '');
@@ -189,7 +192,19 @@ export function FormularioUsuario({ empresaId, filiais, formulario, primeiro, pl
     iniciar(async () => {
       setErro('');
       setCampos({});
-      const envio = montarEnvioUsuario({ nome, email, perfil, marcadas }, filiais, edicao);
+      const nascLimpo = dataNascimento.trim();
+      const nascIso = nascLimpo === '' ? '' : (converterDataParaIso(nascLimpo) ?? '');
+      if (!edicao && nascLimpo === '') {
+        return setCampos({ data_nascimento: 'Informe a data de nascimento (DD/MM/AAAA).' });
+      }
+      if (nascLimpo !== '' && !nascIso) {
+        return setCampos({ data_nascimento: 'Informe a data de nascimento no formato DD/MM/AAAA.' });
+      }
+      const envio = montarEnvioUsuario(
+        { nome, email, perfil, marcadas, data_nascimento: nascIso, email_recuperacao: emailRecuperacao },
+        filiais,
+        edicao,
+      );
       if (envio.tipo === 'editar' && envio.corpo.email !== undefined && senha === '') return setCampos({ senha_confirmacao: 'Informe sua senha para trocar o e-mail.' });
       if (envio.tipo === 'recusado') return setCampos(envio.campos);
       if (envio.tipo === 'editar' && edicao) {
@@ -233,13 +248,13 @@ export function FormularioUsuario({ empresaId, filiais, formulario, primeiro, pl
     >
       <form id="form-usuario" method="post" className="formulario" noValidate onSubmit={(e) => { e.preventDefault(); enviar(); }}>
         <label className="campo campo-col-6">
-          <span>Nome</span>
-          <input value={nome} onChange={(e) => setNome(e.target.value)} maxLength={80} autoComplete="off" aria-invalid={campos.nome ? true : undefined} />
+          <span>Nome<AsteriscoObrigatorio /></span>
+          <input value={nome} onChange={(e) => setNome(e.target.value)} maxLength={80} autoComplete="off" required aria-required="true" aria-invalid={campos.nome ? true : undefined} />
           {campos.nome && <span className="erro-campo">{campos.nome}</span>}
         </label>
         <label className="campo campo-col-6">
-          <span>E-mail</span>
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" placeholder={edicao?.email_mascarado ?? undefined} aria-invalid={campos.email ? true : undefined} />
+          <span>E-mail{!edicao ? <AsteriscoObrigatorio /> : null}</span>
+          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" required={!edicao} aria-required={!edicao || undefined} placeholder={edicao?.email_mascarado ?? undefined} aria-invalid={campos.email ? true : undefined} />
           {edicao && (
             <small className="apoio">
               {edicao.email_mascarado ? `Deixe em branco para manter ${edicao.email_mascarado}.` : 'Sem e-mail cadastrado.'}
@@ -247,16 +262,44 @@ export function FormularioUsuario({ empresaId, filiais, formulario, primeiro, pl
           )}
           {campos.email && <span className="erro-campo">{campos.email}</span>}
         </label>
+        <label className="campo campo-col-4">
+          <span>Data de nascimento{!edicao ? <AsteriscoObrigatorio /> : null}</span>
+          <input
+            type="text"
+            inputMode="numeric"
+            maxLength={10}
+            placeholder="DD/MM/AAAA"
+            required={!edicao}
+            aria-required={!edicao || undefined}
+            value={dataNascimento}
+            onChange={(e) => setDataNascimento(mascararDataBr(e.target.value))}
+            aria-invalid={campos.data_nascimento ? true : undefined}
+          />
+          {campos.data_nascimento && <span className="erro-campo">{campos.data_nascimento}</span>}
+        </label>
+        <label className="campo campo-col-8">
+          <span>E-mail de recuperação</span>
+          <input
+            type="email"
+            maxLength={180}
+            placeholder="nome@exemplo.com.br"
+            value={emailRecuperacao}
+            onChange={(e) => setEmailRecuperacao(e.target.value)}
+            autoComplete="off"
+            aria-invalid={campos.email_recuperacao ? true : undefined}
+          />
+          {campos.email_recuperacao && <span className="erro-campo">{campos.email_recuperacao}</span>}
+        </label>
         {edicao && email.trim() !== '' && (
           <label className="campo campo-col-4">
-            <span>Sua senha</span>
-            <input type="password" value={senha} onChange={(e) => setSenha(e.target.value)} autoComplete="current-password" aria-invalid={campos.senha_confirmacao ? true : undefined} />
+            <span>Sua senha<AsteriscoObrigatorio /></span>
+            <input type="password" value={senha} onChange={(e) => setSenha(e.target.value)} autoComplete="current-password" required aria-required="true" aria-invalid={campos.senha_confirmacao ? true : undefined} />
             {campos.senha_confirmacao && <span className="erro-campo">{campos.senha_confirmacao}</span>}
           </label>
         )}
         <label className="campo campo-col-4 campo-inicio-linha">
-          <span>Perfil</span>
-          <select value={perfil} onChange={(e) => setPerfil(e.target.value)} aria-invalid={campos.perfil ? true : undefined}>
+          <span>Perfil<AsteriscoObrigatorio /></span>
+          <select value={perfil} onChange={(e) => setPerfil(e.target.value)} required aria-required="true" aria-invalid={campos.perfil ? true : undefined}>
             {PERFIS.map((p) => <option key={p} value={p}>{rotuloPerfil(p)}</option>)}
           </select>
           {campos.perfil && <span className="erro-campo">{campos.perfil}</span>}

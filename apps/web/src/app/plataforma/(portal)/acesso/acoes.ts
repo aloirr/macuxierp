@@ -16,6 +16,8 @@ const atualizar = () => revalidatePath(ROTA_ACESSO);
 const MSG: Readonly<Record<string, string>> = {
   nome: 'Informe o nome, de 2 a 80 caracteres.',
   email: 'E-mail inválido. Confira o endereço.',
+  data_nascimento: 'Informe a data de nascimento no formato DD/MM/AAAA.',
+  email_recuperacao: 'Informe um e-mail de recuperação válido e diferente do e-mail de acesso.',
   perfil: 'Escolha o perfil.',
   [CAMPO_SENHA_CONFIRMACAO]: 'Informe a sua senha para trocar o e-mail.',
 };
@@ -23,15 +25,27 @@ const camposDe = (erro: { issues: readonly { path: readonly (string | number)[] 
   Object.fromEntries(erro.issues.map((i) => [String(i.path[0] ?? 'nome'), MSG[String(i.path[0])] ?? 'Confira este campo.']));
 const invalido = (erro: Parameters<typeof camposDe>[0]) => falha(USUARIO_DADO_RECUSADO, camposDe(erro));
 
-export async function criarEquipeAcao(entrada: { nome: string; email: string; perfil: string }, chave: string) {
-  const p = CriarUsuarioEquipeEntrada.safeParse({ nome: entrada.nome, email: entrada.email.trim(), perfil: entrada.perfil });
+export async function criarEquipeAcao(
+  entrada: { nome: string; email: string; perfil: string; data_nascimento?: string; email_recuperacao?: string },
+  chave: string,
+) {
+  const p = CriarUsuarioEquipeEntrada.safeParse({
+    nome: entrada.nome,
+    email: entrada.email.trim(),
+    perfil: entrada.perfil,
+    ...(entrada.data_nascimento !== undefined && entrada.data_nascimento.trim() !== '' ? { data_nascimento: entrada.data_nascimento.trim() } : {}),
+    ...(entrada.email_recuperacao !== undefined && entrada.email_recuperacao.trim() !== '' ? { email_recuperacao: entrada.email_recuperacao.trim().toLowerCase() } : {}),
+  });
   if (!p.success) return invalido(p.error);
   const r = await executarConfig('equipe_criar', (t) => criarUsuarioEquipe(t, p.data, chave));
   if (r.ok) atualizar();
   return r;
 }
 
-export async function editarEquipeAcao(id: string, entrada: { nome?: string; perfil?: string; email?: string; senha_confirmacao?: string }) {
+export async function editarEquipeAcao(
+  id: string,
+  entrada: { nome?: string; perfil?: string; email?: string; data_nascimento?: string | null; email_recuperacao?: string | null; senha_confirmacao?: string },
+) {
   if (!PADRAO_UUID.test(id)) return falha(EQUIPE_NAO_ENCONTRADA);
   const p = EditarUsuarioEquipeEntrada.safeParse(entrada.email === undefined ? entrada : { ...entrada, email: entrada.email.trim() });
   if (!p.success) return invalido(p.error);

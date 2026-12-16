@@ -26,6 +26,24 @@ describe('esqueci: chamadas à API (CAMINHOS_ESQUECI_SENHA)', () => {
     expect(JSON.parse(String(chamadas[0]?.init.body))).toEqual({ email: 'a@b.co' });
     expect(String(chamadas[0]?.init.body)).not.toContain('empresa');
   });
+  it('POST /v1/auth/esqueci/consultar devolve Cenário A (mascarado) e Cenário B (data de nascimento)', async () => {
+    const { consultarEsqueci } = await carregar();
+    resposta = () => json({ modo: 'confirmar_email', email_mascarado: 'a***@exemplo.invalid' }, 200);
+    expect(await consultarEsqueci({ email: 'ANA@EXEMPLO.INVALID' })).toEqual({
+      tipo: 'ok',
+      modo: 'confirmar_email',
+      email_mascarado: 'a***@exemplo.invalid',
+      possui_data_nascimento: undefined,
+    });
+    expect(chamadas[0]?.url).toBe(`https://api.exemplo.invalid${CAMINHOS_ESQUECI_SENHA.consultar}`);
+    resposta = () => json({ modo: 'cadastrar_recuperacao', possui_data_nascimento: true }, 200);
+    expect(await consultarEsqueci({ email: 'beto@exemplo.invalid' })).toEqual({
+      tipo: 'ok',
+      modo: 'cadastrar_recuperacao',
+      email_mascarado: undefined,
+      possui_data_nascimento: true,
+    });
+  });
   it('429 com retry_after_s e 400 VALIDACAO', async () => {
     const { pedirSenhaTemporaria } = await carregar();
     resposta = () => json({ codigo: 'MUITAS_TENTATIVAS', mensagem: 'x', detalhes: { retry_after_s: 900 } }, 429);

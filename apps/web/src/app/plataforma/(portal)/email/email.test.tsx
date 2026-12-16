@@ -140,9 +140,15 @@ describe('Plataforma › E-mail (/plataforma/email, Frente E, ADR 0029 + T-0242)
     expect(lerPainel).not.toHaveBeenCalled();
   });
 
-  it('carrega o painel unificado para Master (superadmin) com 4 abas (incluindo Servidor SMTP), E-mail secundário, contas, caixas e botões da marca', async () => {
+  it('carrega o painel unificado para Master (superadmin) com 4 abas (incluindo Servidor SMTP), Data de nascimento, E-mail de recuperação, selo Permanente e botões da marca', async () => {
     lerEu.mockResolvedValue({ superadmin: { perfil: 'superadmin' } });
-    lerPainel.mockResolvedValue(PAINEL_MOCK);
+    lerPainel.mockResolvedValue({
+      ...PAINEL_MOCK,
+      contas: [
+        { ...PAINEL_MOCK.contas[0]!, permanente: true, data_nascimento: '1988-05-14' },
+        ...PAINEL_MOCK.contas.slice(1),
+      ],
+    });
 
     const elem = await EmailPlataformaPagina();
     const html = renderToStaticMarkup(elem);
@@ -151,7 +157,10 @@ describe('Plataforma › E-mail (/plataforma/email, Frente E, ADR 0029 + T-0242)
     expect(html).toContain('Domínio e DNS');
     expect(html).toContain('Servidor SMTP');
     expect(html).toContain('Entregas');
-    expect(html).toContain('E-mail secundário');
+    expect(html).toContain('Data de nascimento');
+    expect(html).toContain('14/05/1988');
+    expect(html).toContain('E-mail de recuperação');
+    expect(html).toContain('Permanente');
     expect(html).toContain('joao.pessoal@exemplo.invalid');
     expect(html).toContain('—');
     expect(html).toContain('João Silva');
@@ -180,10 +189,34 @@ describe('Plataforma › E-mail (/plataforma/email, Frente E, ADR 0029 + T-0242)
     expect(html).toContain('mx-obrigatorio-ast');
   });
 
-  it('TelaEmailPlataforma nunca renderiza chaves em claro no HTML SSR', () => {
-    const html = renderToStaticMarkup(<TelaEmailPlataforma painelInicial={PAINEL_MOCK} />);
+  it('TelaEmailPlataforma nunca renderiza chaves em claro no HTML SSR e não exibe Inativar extensão para conta permanente', () => {
+    const html = renderToStaticMarkup(
+      <TelaEmailPlataforma
+        painelInicial={PAINEL_MOCK}
+        usuariosElegiveisInicial={[
+          {
+            origem: 'equipe',
+            slug_subdominio: null,
+            empresa_nome: 'Plataforma',
+            nome: 'Superadmin Macuxi',
+            email: 'superadmin@macuxifdv.com.br',
+            cargo: 'Master',
+            caixa_ativa: true,
+            mail_conta_id: '11111111-1111-4111-8111-111111111111',
+            totp_status: 'ativo',
+            email_secundario: 'sa.pessoal@exemplo.invalid',
+            email_recuperacao: 'sa.pessoal@exemplo.invalid',
+            data_nascimento: '1985-03-10',
+            permanente: true,
+          },
+        ]}
+      />,
+    );
     expect(html).toContain('Contas pessoais (@macuxifdv.com.br)');
     expect(html).toContain('3 contas · 2 ativas');
+    expect(html).toContain('10/03/1985');
+    expect(html).toContain('Permanente');
+    expect(html).not.toContain('email.elegivel-acao.superadmin@macuxifdv.com.br');
     expect(html).not.toContain('whsec_segredo');
   });
 

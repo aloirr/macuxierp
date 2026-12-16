@@ -31,7 +31,7 @@ import { entrarConfigAction as entrarConfigBruta } from '@/app/(shell)/entrar-co
 import { ler as lerBruta, escrever as escreverBruta } from '@/app/(shell)/[modulo]/[...pagina]/acoes';
 import { lerLogFdv as lerLogFdvBruta } from '@/app/(shell)/[modulo]/[...pagina]/acoes-log-fdv';
 import { buscarOpcoes as buscarOpcoesBruta } from '@/app/(shell)/[modulo]/[...pagina]/acoes-busca';
-import { pedirEsqueciAction as pedirEsqueciBruta } from '@/app/login/esqueci';
+import { consultarEsqueciAction as consultarEsqueciBruta, pedirEsqueciAction as pedirEsqueciBruta } from '@/app/login/esqueci';
 import { trocarSenhaBkoAction as trocarSenhaBkoBruta } from '@/app/senha/acoes';
 import { salvarFotoPerfilBkoAcao as salvarFotoPerfilBkoBruta } from '@/app/(shell)/perfil/acoes';
 import { salvarEmpresaBkoAcao as salvarEmpresaBkoBruta } from '@/app/(shell)/empresa/acoes';
@@ -69,6 +69,7 @@ import {
  * (lib/acao-versao.ts), que trata a action de um build anterior (recarga única e aviso). O login (`entrarAction`) usa
  * `chamarAcao` direto no formulário, que guarda só o e-mail antes da recarga. Os botões Sair são `<form action>` de componente de servidor e ficam de fora. Importe daqui, não do arquivo `'use server'`.
  */
+export const consultarEsqueciAction = comVersao(() => consultarEsqueciBruta);
 export const pedirEsqueciAction = comVersao(() => pedirEsqueciBruta);
 export const lerLogFdv = comVersao(() => lerLogFdvBruta);
 export const ler = comVersao(() => lerBruta);

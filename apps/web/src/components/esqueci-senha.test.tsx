@@ -7,16 +7,25 @@ import { FormularioLogin } from '@/app/login/formulario';
 import { validarCampos } from '@/lib/login-regras';
 
 vi.mock('@/app/login/entrar', () => ({ entrarAction: vi.fn() }));
-vi.mock('@/app/login/esqueci', () => ({ pedirEsqueciAction: vi.fn() }));
+vi.mock('@/app/login/esqueci', () => ({ consultarEsqueciAction: vi.fn(), pedirEsqueciAction: vi.fn() }));
 
 const form = { fase: 'form', erros: {} } as const;
 
-describe('painel Esqueci a senha (RN-CORE-13)', () => {
+describe('painel Esqueci a senha (RN-CORE-13 + 3 etapas)', () => {
   it('agrupa a ação principal e o retorno dentro de cada formulário de acesso', () => {
     const entrada = renderToStaticMarkup(<FormularioLogin esqueciDisponivel />);
     expect(entrada).toMatch(/class="acoes-do-login"><button[^>]*type="submit"[^>]*>Entrar<\/button><button[^>]*type="button"[^>]*>Esqueci a senha<\/button>/);
-    const recuperacao = renderToStaticMarkup(<PainelEsqueciVisao estado={form} />);
-    expect(recuperacao).toMatch(/class="acoes-do-login"><button[^>]*type="submit"[^>]*>Enviar senha temporária<\/button><button[^>]*type="button"[^>]*>Voltar para entrar<\/button>/);
+    const passo1 = renderToStaticMarkup(<PainelEsqueciVisao estado={form} />);
+    expect(passo1).toMatch(/class="acoes-do-login"><button[^>]*type="submit"[^>]*>Continuar<\/button><button[^>]*type="button"[^>]*>Voltar para entrar<\/button>/);
+    const passoA = renderToStaticMarkup(<PainelEsqueciVisao estado={{ fase: 'form', passo: 'confirmar_email', emailMascarado: 'a***@exemplo.com.br', erros: {} }} />);
+    expect(passoA).toContain('a***@exemplo.com.br');
+    expect(passoA).toContain('Repita o e-mail de recuperação');
+    expect(passoA).toContain('Enviar senha temporária');
+    const passoB = renderToStaticMarkup(<PainelEsqueciVisao estado={{ fase: 'form', passo: 'cadastrar_recuperacao', possuiDataNascimento: true, erros: {} }} />);
+    expect(passoB).toContain('Data de nascimento');
+    expect(passoB).toContain('DD/MM/AAAA');
+    expect(passoB).toContain('E-mail pessoal de recuperação');
+    expect(passoB).toContain('Validar e enviar senha temporária');
   });
   it('36 A: o erro do envio fica logo abaixo do botão, não no topo do formulário', () => {
     const h = renderToStaticMarkup(<PainelEsqueciVisao estado={estadoDe({ tipo: 'erro', texto: 'x' })} resultado={retornoDe({ tipo: 'erro', texto: 'Não foi possível enviar. Tente de novo.' })} />);
@@ -33,7 +42,12 @@ describe('painel Esqueci a senha (RN-CORE-13)', () => {
     expect(h).toContain('Voltar para entrar');
   });
   it('limite: mostra o texto da API e mantém o formulário', () => {
-    const h = renderToStaticMarkup(<PainelEsqueciVisao estado={estadoDe({ tipo: 'limite', texto: 'x' })} resultado={retornoDe({ tipo: 'limite', texto: 'Muitas tentativas. Tente de novo em 3 minutos.' })} />);
+    const h = renderToStaticMarkup(
+      <PainelEsqueciVisao
+        estado={estadoDe({ tipo: 'limite', texto: 'x' }, { passo: 'confirmar_email', emailMascarado: 'a***@exemplo.com.br' })}
+        resultado={retornoDe({ tipo: 'limite', texto: 'Muitas tentativas. Tente de novo em 3 minutos.' })}
+      />,
+    );
     expect(h).toContain('Muitas tentativas. Tente de novo em 3 minutos.');
     expect(h).toContain('<form');
     expect(h).toContain('Enviar senha temporária');
@@ -45,7 +59,7 @@ describe('painel Esqueci a senha (RN-CORE-13)', () => {
     expect(h).toContain('aria-describedby="esqueci-erro-email"');
     expect(h).toContain('aria-invalid="true"');
   });
-  it('painel (ADR 0021): só o E-mail, sem campo de empresa nem código', () => {
+  it('painel (ADR 0021): só o E-mail no passo 1, sem campo de empresa nem código', () => {
     const h = renderToStaticMarkup(<PainelEsqueciVisao estado={form} valores={{ email: 'ana@exemplo.com.br' }} />);
     expect(h).not.toMatch(/empresa|código/i);
     expect(h).not.toContain('name="empresa"');
