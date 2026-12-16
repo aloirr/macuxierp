@@ -7,7 +7,7 @@
 import { z } from 'zod';
 import { PADRAO_UUID } from './banco';
 import { MODELO_HTML_SENHA_TEMPORARIA } from './email-senha-temporaria-html';
-import { escaparHtmlEmail, formatarEmailHtml, type EmailSenhaTemporaria } from './esqueci-senha';
+import { DataNascimentoEntrada, escaparHtmlEmail, formatarEmailHtml, type EmailSenhaTemporaria } from './esqueci-senha';
 
 const Uuid = z.string().regex(PADRAO_UUID, 'UUID inválido');
 
@@ -123,6 +123,9 @@ export const ContaMail = z.object({
   tenant_id: Uuid.nullable().optional(),
   empresa_nome: z.string().nullable().optional(),
   email_secundario: z.string().nullable().optional(),
+  email_recuperacao: z.string().nullable().optional(),
+  data_nascimento: z.string().nullable().optional(),
+  permanente: z.boolean().optional(),
   totp_status: StatusTotpMail,
   ativa: z.boolean(),
   deve_trocar_senha: z.boolean(),
@@ -189,6 +192,9 @@ export const UsuarioElegivelEmail = z.object({
   caixa_ativa: z.boolean(),
   mail_conta_id: Uuid.nullable(),
   email_secundario: z.string().nullable().default(null),
+  email_recuperacao: z.string().nullable().optional(),
+  data_nascimento: z.string().nullable().optional(),
+  permanente: z.boolean().optional(),
 });
 export type UsuarioElegivelEmail = z.infer<typeof UsuarioElegivelEmail>;
 
@@ -481,10 +487,20 @@ export const AtualizarThreadEntrada = z
   .strict();
 export type AtualizarThreadEntrada = z.infer<typeof AtualizarThreadEntrada>;
 
+/** Consulta do fluxo inteligente de recuperação do Macuxi Mail. */
+export const ConsultarEsqueciMailEntrada = z
+  .object({
+    email: EmailCorporativo,
+  })
+  .strict();
+export type ConsultarEsqueciMailEntrada = z.infer<typeof ConsultarEsqueciMailEntrada>;
+
 /** Pedido de senha temporária do Macuxi Mail ("Esqueci minha senha", paridade RN-CORE-13). */
 export const PedirSenhaTemporariaMailEntrada = z
   .object({
     email: EmailCorporativo,
+    email_recuperacao: EmailCorporativo.optional(),
+    data_nascimento: DataNascimentoEntrada.optional(),
   })
   .strict();
 export type PedirSenhaTemporariaMailEntrada = z.infer<typeof PedirSenhaTemporariaMailEntrada>;

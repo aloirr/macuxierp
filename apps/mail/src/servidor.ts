@@ -20,6 +20,8 @@ import {
   cifrarCampo,
   codificarBase32,
   conferirCodigoTotp,
+  ConsultarEsqueciMailEntrada,
+  type ConsultarEsqueciResposta,
   COOKIE_MAIL,
   decifrarCampo,
   derivarSubchave,
@@ -33,7 +35,9 @@ import {
   gerarUriOtpAuth,
   LIMITES_ESQUECI_SENHA,
   LoginWebmailEntrada,
+  mascararEmailRecuperacao,
   MENSAGEM_ESQUECI_NEUTRA,
+  normalizarDataNascimento,
   PADRAO_UUID,
   PastaMail,
   PedirSenhaTemporariaMailEntrada,
@@ -317,6 +321,64 @@ export function criarServidorMail(deps: DependenciasServidorMail): FastifyInstan
     });
   });
 
+  app.post('/api/mail/auth/esqueci/consultar', async (req, reply) => {
+    const agora = agoraFn();
+    const retryAfterS = checarLimiteEsqueciPorIp(ipDaRequisicao(req), agora.getTime());
+    if (retryAfterS !== null) {
+      return reply
+        .status(429)
+        .header('retry-after', String(retryAfterS))
+        .header('cache-control', 'no-store')
+        .send({
+          codigo: 'MUITAS_TENTATIVAS',
+          mensagem: textoMuitasTentativas(retryAfterS),
+          detalhes: { retry_after_s: retryAfterS },
+        });
+    }
+
+    const parsed = ConsultarEsqueciMailEntrada.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ codigo: 'VALIDACAO', mensagem: 'Informe um e-mail válido.' });
+    }
+
+    const consulta = await deps.banco
+      .semConta(async (tx) => {
+        const [r] = await tx.consultar<{
+          conta_id: string | null;
+          encontrada: boolean;
+          ativa: boolean;
+          tem_email_recuperacao: boolean;
+          email_recuperacao: string | null;
+          possui_data_nascimento: boolean;
+          bloqueada_ate: string | null;
+        }>('SELECT * FROM mail.consultar_recuperacao($1)', [parsed.data.email]);
+        return r ?? null;
+      })
+      .catch(() => null);
+
+    if (!consulta || !consulta.encontrada || !consulta.ativa) {
+      return reply.header('cache-control', 'no-store').send({
+        modo: 'confirmar_email',
+        email_mascarado: null,
+        possui_data_nascimento: false,
+      } satisfies ConsultarEsqueciResposta);
+    }
+
+    if (consulta.tem_email_recuperacao && consulta.email_recuperacao) {
+      return reply.header('cache-control', 'no-store').send({
+        modo: 'confirmar_email',
+        email_mascarado: mascararEmailRecuperacao(consulta.email_recuperacao),
+        possui_data_nascimento: Boolean(consulta.possui_data_nascimento),
+      } satisfies ConsultarEsqueciResposta);
+    }
+
+    return reply.header('cache-control', 'no-store').send({
+      modo: 'cadastrar_recuperacao',
+      email_mascarado: null,
+      possui_data_nascimento: Boolean(consulta.possui_data_nascimento),
+    } satisfies ConsultarEsqueciResposta);
+  });
+
   app.post('/api/mail/auth/esqueci', async (req, reply) => {
     const agora = agoraFn();
     const retryAfterS = checarLimiteEsqueciPorIp(ipDaRequisicao(req), agora.getTime());
@@ -337,11 +399,135 @@ export function criarServidorMail(deps: DependenciasServidorMail): FastifyInstan
       return reply.status(400).send({ codigo: 'VALIDACAO', mensagem: 'Informe um e-mail válido.' });
     }
 
-    const { email } = parsed.data;
+    const { email, email_recuperacao, data_nascimento } = parsed.data;
+    if (data_nascimento !== undefined && email_recuperacao === undefined) {
+      return reply.status(400).send({
+        codigo: 'VALIDACAO',
+        mensagem: 'Informe o e-mail de recuperação.',
+      });
+    }
+
     if (deps.chaveMail) {
       const senhaTemp = gerarSenhaTemporaria((limite) => randomInt(0, limite));
       const hashTemp = await gerarHashSenhaMail(senhaTemp);
       const expiraEm = new Date(agora.getTime() + VALIDADE_SENHA_TEMPORARIA_HORAS * 3_600_000);
+
+      if (email_recuperacao !== undefined) {
+        const dnIso = normalizarDataNascimento(data_nascimento, agora);
+        if (data_nascimento !== undefined && !dnIso) {
+          return reply.status(400).send({
+            codigo: 'VALIDACAO',
+            mensagem: 'Informe a data de nascimento no formato DD/MM/AAAA.',
+          });
+        }
+        const resVal = await deps.banco.semConta(async (tx) => {
+          const [r] = await tx.consultar<{
+            status: string;
+            conta_id: string | null;
+            email: string | null;
+            email_destino: string | null;
+            bloqueada_ate: string | null;
+          }>('SELECT * FROM mail.validar_e_gravar_senha_temporaria($1, $2, $3::date, $4, $5::timestamptz)', [
+            email,
+            email_recuperacao,
+            dnIso,
+            hashTemp,
+            expiraEm.toISOString(),
+          ]);
+          if (!r || r.status !== 'ok' || !r.email_destino || !r.email) {
+            return { resultado: r ?? null, cfg: null };
+          }
+          const cfg = await lerConfigMotor(tx);
+          return { resultado: r, cfg };
+        });
+
+        const st = resVal.resultado?.status ?? 'nao_encontrada';
+        if (st === 'bloqueada') {
+          const ate = resVal.resultado?.bloqueada_ate ? new Date(resVal.resultado.bloqueada_ate).getTime() : agora.getTime() + 900_000;
+          const retryS = Math.max(1, Math.ceil((ate - agora.getTime()) / 1000));
+          return reply
+            .status(429)
+            .header('retry-after', String(retryS))
+            .header('cache-control', 'no-store')
+            .send({
+              codigo: 'MUITAS_TENTATIVAS',
+              mensagem: textoMuitasTentativas(retryS),
+              detalhes: { retry_after_s: retryS },
+            });
+        }
+        if (st === 'email_recuperacao_invalido') {
+          return reply.status(400).send({
+            codigo: 'VALIDACAO',
+            mensagem: 'Informe um e-mail pessoal válido diferente do e-mail da conta.',
+          });
+        }
+        if (st === 'sem_data_nascimento') {
+          return reply.status(422).send({
+            codigo: 'REGRA_NEGOCIO',
+            mensagem: 'Data de nascimento não cadastrada. Solicite ao administrador o cadastro antes de recuperar a senha.',
+          });
+        }
+        if (st === 'dados_nao_conferem') {
+          return reply.status(400).send({
+            codigo: 'VALIDACAO',
+            mensagem: 'Os dados informados não conferem com o cadastro.',
+          });
+        }
+        if (st === 'ok' && resVal.resultado?.email_destino && resVal.resultado.email && resVal.cfg?.api_key_cifrada) {
+          const destino = resVal.resultado.email_destino;
+          const contaEmail = resVal.resultado.email;
+          const cfgAtiva = resVal.cfg;
+          void (async () => {
+            try {
+              const apiKey = decifrarSegredo(cfgAtiva.api_key_cifrada!, FINALIDADE_MAIL_RESEND_API_KEY);
+              const dominio = cfgAtiva.dominio || DOMINIO_MAIL_PADRAO;
+              const conteudo = emailSenhaTemporariaMail({
+                senha: senhaTemp,
+                validade_horas: VALIDADE_SENHA_TEMPORARIA_HORAS,
+                email: contaEmail,
+              });
+              await resend.enviar({
+                apiKey,
+                from: `Macuxi Mail <nao-responda@${dominio}>`,
+                to: [destino],
+                subject: conteudo.assunto,
+                text: conteudo.texto,
+                html: conteudo.html,
+                messageId: `<${randomUUID()}@${dominio}>`,
+              });
+            } catch {
+              // Falha no provedor de e-mail não pode vazar detalhes nem derrubar o servidor
+            }
+          })();
+        }
+
+        return reply
+          .status(202)
+          .header('cache-control', 'no-store')
+          .send({ mensagem: MENSAGEM_ESQUECI_NEUTRA });
+      }
+
+      // Fluxo legado (chamadas diretas apenas com `{ email }`): verifica trava brute-force antes de emitir
+      const [estadoRec] = await deps.banco
+        .semConta((tx) =>
+          tx.consultar<{ bloqueada_ate: string | null }>(
+            'SELECT bloqueada_ate FROM mail.consultar_recuperacao($1)',
+            [email],
+          ),
+        )
+        .catch(() => []);
+      if (estadoRec?.bloqueada_ate && new Date(estadoRec.bloqueada_ate).getTime() > agora.getTime()) {
+        const retryS = Math.max(1, Math.ceil((new Date(estadoRec.bloqueada_ate).getTime() - agora.getTime()) / 1000));
+        return reply
+          .status(429)
+          .header('retry-after', String(retryS))
+          .header('cache-control', 'no-store')
+          .send({
+            codigo: 'MUITAS_TENTATIVAS',
+            mensagem: textoMuitasTentativas(retryS),
+            detalhes: { retry_after_s: retryS },
+          });
+      }
 
       const preparo = await deps.banco
         .semConta(async (tx) => {
@@ -538,7 +724,7 @@ export function criarServidorMail(deps: DependenciasServidorMail): FastifyInstan
         senha_temporaria_hash?: string | null;
         senha_temporaria_expira_em?: string | null;
       }>(
-        'SELECT senha_hash, senha_temporaria_hash, senha_temporaria_expira_em FROM mail.conta WHERE id = $1::uuid',
+        'SELECT senha_hash, senha_temporaria_hash, senha_temporaria_expira_em FROM mail.obter_hashes_para_troca($1::uuid)',
         [s.conta_id],
       ),
     );
@@ -548,7 +734,8 @@ export function criarServidorMail(deps: DependenciasServidorMail): FastifyInstan
       Boolean(atual?.senha_temporaria_expira_em) &&
       new Date(atual!.senha_temporaria_expira_em!).getTime() > agora.getTime();
 
-    const deveConferirAtual = !s.deve_trocar_senha || Boolean(parsed.data.senha_atual);
+    const ehTrocaTemporaria = s.deve_trocar_senha && motivoTrocaSessao.get(s.sessao_id) === 'temporaria';
+    const deveConferirAtual = !ehTrocaTemporaria && (!s.deve_trocar_senha || Boolean(parsed.data.senha_atual));
     if (deveConferirAtual) {
       if (!parsed.data.senha_atual) {
         return reply.status(400).send({ codigo: 'VALIDACAO', mensagem: 'Informe a senha atual.' });
@@ -573,10 +760,7 @@ export function criarServidorMail(deps: DependenciasServidorMail): FastifyInstan
 
     const novoHash = await gerarHashSenhaMail(parsed.data.senha_nova);
     await deps.banco.comConta(s.conta_id, (tx) =>
-      tx.consultar(
-        'UPDATE mail.conta SET senha_hash = $1, deve_trocar_senha = false, senha_temporaria_hash = NULL, senha_temporaria_expira_em = NULL WHERE id = $2::uuid',
-        [novoHash, s.conta_id],
-      ),
+      tx.consultar('SELECT mail.trocar_senha($1::uuid, $2)', [s.conta_id, novoHash]),
     );
     motivoTrocaSessao.delete(s.sessao_id);
     return reply.header('cache-control', 'no-store').send({ ok: true });

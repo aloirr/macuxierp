@@ -538,25 +538,17 @@
           <form class="mail-auth-card" id="form-troca-senha">
             <div class="mail-auth-topo">
               <img src="/icon.svg" alt="Macuxi Mail">
-              <div><strong>Macuxi Mail</strong><div style="font-size:11px;opacity:.8">${ehTemporaria ? 'Recuperação · Troca obrigatória' : 'Primeiro acesso · Troca obrigatória'}</div></div>
+              <div><strong>Macuxi Mail</strong><div class="mail-auth-sub">${ehTemporaria ? 'Recuperação · Troca obrigatória' : 'Primeiro acesso · Troca obrigatória'}</div></div>
             </div>
             <div class="mail-auth-corpo">
               ${estado.erro ? `<div class="mail-erro">${esc(estado.erro)}</div>` : ''}
-              ${
-                ehTemporaria
-                  ? `<div class="mail-campo">
-                      <label>Senha temporária</label>
-                      <input class="mail-input" type="password" name="senha_atual" required autocomplete="current-password">
-                    </div>`
-                  : ''
-              }
               <div class="mail-campo">
-                <label>Nova senha (mínimo 8 caracteres)</label>
-                <input class="mail-input" type="password" name="senha_nova" required minlength="8" autocomplete="new-password">
+                <label>Nova senha (mínimo 8 caracteres)<span class="mx-obrigatorio-ast" aria-hidden="true"></span></label>
+                <input class="mail-input" type="password" name="senha_nova" required aria-required="true" minlength="8" autocomplete="new-password">
               </div>
               <div class="mail-campo">
-                <label>Confirmar nova senha</label>
-                <input class="mail-input" type="password" name="senha_conf" required minlength="8" autocomplete="new-password">
+                <label>Confirmar nova senha<span class="mx-obrigatorio-ast" aria-hidden="true"></span></label>
+                <input class="mail-input" type="password" name="senha_conf" required aria-required="true" minlength="8" autocomplete="new-password">
               </div>
               <div class="mail-auth-acoes">
                 <button class="mx-botao" type="submit">Salvar nova senha</button>
@@ -567,7 +559,6 @@
       document.getElementById('form-troca-senha').onsubmit = async (ev) => {
         ev.preventDefault();
         const fd = new FormData(ev.currentTarget);
-        const atual = String(fd.get('senha_atual') || '');
         const nova = String(fd.get('senha_nova') || '');
         const conf = String(fd.get('senha_conf') || '');
         if (nova !== conf) {
@@ -577,8 +568,7 @@
         }
         try {
           estado.erro = '';
-          const payload = ehTemporaria ? { senha_atual: atual, senha_nova: nova } : { senha_nova: nova };
-          await api('/api/mail/auth/trocar-senha', { method: 'POST', body: JSON.stringify(payload) });
+          await api('/api/mail/auth/trocar-senha', { method: 'POST', body: JSON.stringify({ senha_nova: nova }) });
           await iniciar();
         } catch (e) {
           estado.erro = e.message;
@@ -594,13 +584,13 @@
           <form class="mail-auth-card" id="form-2fa">
             <div class="mail-auth-topo">
               <img src="/icon.svg" alt="Macuxi Mail">
-              <div><strong>Macuxi Mail</strong><div style="font-size:11px;opacity:.8">Verificação em 2 etapas</div></div>
+              <div><strong>Macuxi Mail</strong><div class="mail-auth-sub">Verificação em 2 etapas</div></div>
             </div>
             <div class="mail-auth-corpo">
               ${estado.erro ? `<div class="mail-erro">${esc(estado.erro)}</div>` : ''}
               <div class="mail-campo">
-                <label>Código do autenticador (6 dígitos)</label>
-                <input class="mail-input mono" type="text" name="codigo" inputmode="numeric" maxlength="6" required>
+                <label>Código do autenticador (6 dígitos)<span class="mx-obrigatorio-ast" aria-hidden="true"></span></label>
+                <input class="mail-input mono" type="text" name="codigo" inputmode="numeric" maxlength="6" required aria-required="true">
               </div>
               <div class="mail-auth-acoes">
                 <button class="mx-botao" type="submit">Verificar</button>
@@ -624,39 +614,94 @@
     }
 
     if (estado.telaAuth === 'esqueci') {
+      const passo = estado.esqueciPasso || 'email';
+      const dica = estado.esqueciEmailMascarado || '';
+      const corpoEsqueci = estado.esqueciEnviado
+        ? `<div class="mail-aviso">${esc(estado.esqueciMensagem || 'Se o e-mail estiver cadastrado, enviamos as instruções.')}</div>
+           <div class="mail-auth-acoes">
+             <button class="mx-botao" type="button" id="btn-voltar-entrar">Voltar para entrar</button>
+           </div>`
+        : passo === 'confirmar_email'
+          ? `<div class="mail-aviso">${
+              dica
+                ? `Informe seu e-mail pessoal de recuperação (${esc(dica)}) para receber a senha temporária.`
+                : 'Informe seu e-mail pessoal de recuperação cadastrado para receber a senha temporária.'
+            }</div>
+             <div class="mail-campo">
+               <label>Repita o e-mail de recuperação<span class="mx-obrigatorio-ast" aria-hidden="true"></span></label>
+               <input class="mail-input" type="email" name="email_recuperacao" value="${esc(estado.esqueciEmailRecuperacao || '')}" placeholder="nome@exemplo.com.br" required aria-required="true" autocomplete="email">
+             </div>
+             <div class="mail-auth-acoes">
+               <button class="mx-botao" type="submit">Enviar senha temporária</button>
+               <button class="mx-botao-secundario" type="button" id="btn-voltar-passo-email">Voltar</button>
+             </div>`
+          : passo === 'cadastrar_recuperacao'
+            ? `<div class="mail-aviso">Ainda não há e-mail pessoal de recuperação cadastrado. Valide sua data de nascimento para cadastrar e receber a senha temporária.</div>
+               <div class="mail-campo">
+                 <label>Data de nascimento<span class="mx-obrigatorio-ast" aria-hidden="true"></span></label>
+                 <input class="mail-input" type="text" name="data_nascimento" value="${esc(estado.esqueciDataNascimento || '')}" placeholder="DD/MM/AAAA" maxlength="10" inputmode="numeric" required aria-required="true">
+               </div>
+               <div class="mail-campo">
+                 <label>E-mail pessoal de recuperação<span class="mx-obrigatorio-ast" aria-hidden="true"></span></label>
+                 <input class="mail-input" type="email" name="email_recuperacao" value="${esc(estado.esqueciEmailRecuperacao || '')}" placeholder="nome@exemplo.com.br" required aria-required="true" autocomplete="email">
+               </div>
+               <div class="mail-auth-acoes">
+                 <button class="mx-botao" type="submit">Validar e enviar senha temporária</button>
+                 <button class="mx-botao-secundario" type="button" id="btn-voltar-passo-email">Voltar</button>
+               </div>`
+            : `<div class="mail-campo">
+                 <label>E-mail de acesso<span class="mx-obrigatorio-ast" aria-hidden="true"></span></label>
+                 <input class="mail-input" type="email" name="email" value="${esc(estado.emailLogin)}" placeholder="nome@macuxifdv.com.br" required aria-required="true" autocomplete="username">
+               </div>
+               <div class="mail-auth-acoes">
+                 <button class="mx-botao" type="submit">Continuar</button>
+                 <button class="mx-botao-secundario" type="button" id="btn-voltar-entrar">Voltar para entrar</button>
+               </div>`;
+
       $app.innerHTML = `
         <div class="mail-auth-wrap">
           <form class="mail-auth-card" id="form-esqueci">
             <div class="mail-auth-topo">
               <img src="/icon.svg" alt="Macuxi Mail">
-              <div><strong>Macuxi Mail</strong><div style="font-size:11px;opacity:.8">Recuperar acesso</div></div>
+              <div><strong>Macuxi Mail</strong><div class="mail-auth-sub">Recuperar acesso</div></div>
             </div>
             <div class="mail-auth-corpo">
               ${estado.erro ? `<div class="mail-erro">${esc(estado.erro)}</div>` : ''}
-              ${
-                estado.esqueciEnviado
-                  ? `<div class="mail-aviso">${esc(estado.esqueciMensagem || 'Se o e-mail estiver cadastrado, enviamos as instruções.')}</div>
-                     <div class="mail-auth-acoes">
-                       <button class="mx-botao" type="button" id="btn-voltar-entrar">Voltar para entrar</button>
-                     </div>`
-                  : `<div class="mail-campo">
-                       <label>E-mail corporativo</label>
-                       <input class="mail-input" type="email" name="email" value="${esc(estado.emailLogin)}" placeholder="nome@macuxifdv.com.br" required autocomplete="username">
-                     </div>
-                     <div class="mail-auth-acoes">
-                       <button class="mx-botao" type="submit">Enviar senha temporária</button>
-                       <button class="mx-botao-secundario" type="button" id="btn-voltar-entrar">Voltar para entrar</button>
-                     </div>`
-              }
+              ${corpoEsqueci}
             </div>
           </form>
         </div>`;
+
+      const inputData = document.querySelector('#form-esqueci input[name="data_nascimento"]');
+      if (inputData) {
+        inputData.addEventListener('input', (ev) => {
+          const dig = String(ev.target.value || '').replace(/\D/g, '').slice(0, 8);
+          let fmt = dig;
+          if (dig.length > 4) fmt = `${dig.slice(0, 2)}/${dig.slice(2, 4)}/${dig.slice(4)}`;
+          else if (dig.length > 2) fmt = `${dig.slice(0, 2)}/${dig.slice(2)}`;
+          ev.target.value = fmt;
+        });
+      }
+
       const btnVoltar = document.getElementById('btn-voltar-entrar');
       if (btnVoltar) {
         btnVoltar.onclick = () => {
           estado.telaAuth = 'entrar';
           estado.esqueciEnviado = false;
           estado.esqueciMensagem = '';
+          estado.esqueciPasso = 'email';
+          estado.esqueciEmailMascarado = '';
+          estado.esqueciEmailRecuperacao = '';
+          estado.esqueciDataNascimento = '';
+          estado.erro = '';
+          render();
+        };
+      }
+      const btnVoltarPasso = document.getElementById('btn-voltar-passo-email');
+      if (btnVoltarPasso) {
+        btnVoltarPasso.onclick = () => {
+          estado.esqueciPasso = 'email';
+          estado.esqueciEmailMascarado = '';
           estado.erro = '';
           render();
         };
@@ -665,13 +710,33 @@
       if (formEsqueci && !estado.esqueciEnviado) {
         formEsqueci.onsubmit = async (ev) => {
           ev.preventDefault();
-          const email = String(new FormData(ev.currentTarget).get('email') || '').trim().toLowerCase();
-          estado.emailLogin = email;
+          const fd = new FormData(ev.currentTarget);
           try {
             estado.erro = '';
+            if (passo === 'email') {
+              const email = String(fd.get('email') || '').trim().toLowerCase();
+              estado.emailLogin = email;
+              const consulta = await api('/api/mail/auth/esqueci/consultar', {
+                method: 'POST',
+                body: JSON.stringify({ email }),
+              });
+              estado.esqueciPasso = consulta && consulta.modo === 'cadastrar_recuperacao' ? 'cadastrar_recuperacao' : 'confirmar_email';
+              estado.esqueciEmailMascarado = (consulta && consulta.email_mascarado) || '';
+              render();
+              return;
+            }
+            const emailRecuperacao = String(fd.get('email_recuperacao') || '').trim().toLowerCase();
+            const dataNascimento = String(fd.get('data_nascimento') || '').trim();
+            estado.esqueciEmailRecuperacao = emailRecuperacao;
+            estado.esqueciDataNascimento = dataNascimento;
+            const payload = {
+              email: estado.emailLogin,
+              email_recuperacao: emailRecuperacao,
+              ...(passo === 'cadastrar_recuperacao' ? { data_nascimento: dataNascimento } : {}),
+            };
             const res = await api('/api/mail/auth/esqueci', {
               method: 'POST',
-              body: JSON.stringify({ email }),
+              body: JSON.stringify(payload),
             });
             estado.esqueciEnviado = true;
             estado.esqueciMensagem = (res && res.mensagem) || 'Se o e-mail estiver cadastrado, enviamos as instruções.';
@@ -690,17 +755,17 @@
         <form class="mail-auth-card" id="form-login">
           <div class="mail-auth-topo">
             <img src="/icon.svg" alt="Macuxi Mail">
-            <div><strong>Macuxi Mail</strong><div style="font-size:11px;opacity:.8">Webmail corporativo · *.macuxifdv.com.br</div></div>
+            <div><strong>Macuxi Mail</strong><div class="mail-auth-sub">Webmail corporativo · *.macuxifdv.com.br</div></div>
           </div>
           <div class="mail-auth-corpo">
             ${estado.erro ? `<div class="mail-erro">${esc(estado.erro)}</div>` : ''}
             <div class="mail-campo">
-              <label>E-mail corporativo</label>
-              <input class="mail-input" type="email" name="email" value="${esc(estado.emailLogin)}" placeholder="usuario@empresa.macuxifdv.com.br" required autocomplete="username">
+              <label>E-mail corporativo<span class="mx-obrigatorio-ast" aria-hidden="true"></span></label>
+              <input class="mail-input" type="email" name="email" value="${esc(estado.emailLogin)}" placeholder="usuario@empresa.macuxifdv.com.br" required aria-required="true" autocomplete="username">
             </div>
             <div class="mail-campo">
-              <label>Senha</label>
-              <input class="mail-input" type="password" name="senha" required autocomplete="current-password">
+              <label>Senha<span class="mx-obrigatorio-ast" aria-hidden="true"></span></label>
+              <input class="mail-input" type="password" name="senha" required aria-required="true" autocomplete="current-password">
             </div>
             <div class="mail-auth-acoes">
               <button class="mx-botao" type="submit">Entrar</button>
@@ -721,6 +786,10 @@
         estado.telaAuth = 'esqueci';
         estado.esqueciEnviado = false;
         estado.esqueciMensagem = '';
+        estado.esqueciPasso = 'email';
+        estado.esqueciEmailMascarado = '';
+        estado.esqueciEmailRecuperacao = '';
+        estado.esqueciDataNascimento = '';
         estado.erro = '';
         render();
       };

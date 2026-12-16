@@ -18,6 +18,8 @@
   --mx-cor-erro-fundo: #FDE8E6;
   --mx-cor-aviso-texto: #7A4F00;
   --mx-cor-aviso-fundo: #FFF1D6;
+  --mx-cor-campo-obrigatorio-fundo: #FFF8EB;
+  --mx-cor-campo-obrigatorio-borda: #A47838;
   --mx-cor-linha-alternada: #FBFAF8;
   --mx-cor-linha-suave: #ECEEF1;
   --mx-cor-linha-hover: rgba(30, 51, 80, 0.05);
@@ -71,7 +73,10 @@ html, body {
   background: var(--mx-cor-azul-noite);
   border: 1px solid var(--mx-cor-azul-noite);
 }
-.mx-botao:hover { filter: brightness(1.08); }
+.mx-botao:hover:not(:disabled) {
+  background: var(--mx-cor-grafite);
+  border-color: var(--mx-cor-grafite);
+}
 .mx-botao-secundario {
   font-weight: 500;
   color: var(--mx-cor-grafite);
@@ -85,7 +90,9 @@ html, body {
   background: var(--mx-cor-erro-texto);
   border: 1px solid var(--mx-cor-erro-texto);
 }
-.mx-botao-destrutivo:hover { filter: brightness(1.06); }
+.mx-botao-destrutivo:hover:not(:disabled) {
+  opacity: 0.9;
+}
 .mx-botao:disabled, .mx-botao-secundario:disabled, .mx-botao-destrutivo:disabled {
   opacity: 0.55;
   cursor: not-allowed;
@@ -114,7 +121,7 @@ html, body {
 }
 .mail-brand img { width: 26px; height: 26px; display: block; }
 .mail-brand-sub {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.14em;
   color: var(--mx-cor-azul-claro);
@@ -152,7 +159,7 @@ html, body {
   background: var(--mx-cor-grafite-menu);
   border: 1px solid rgba(255, 255, 255, 0.25);
   color: var(--mx-cor-branco);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
@@ -164,7 +171,7 @@ html, body {
   line-height: 1.2;
 }
 .mail-user-nome { font-size: 12px; font-weight: 600; }
-.mail-user-email { font-size: 11px; color: var(--mx-cor-azul-claro); }
+.mail-user-email { font-size: 12px; color: var(--mx-cor-azul-claro); }
 .mail-link-sair {
   background: transparent;
   border: none;
@@ -202,7 +209,7 @@ html, body {
   padding: 14px 10px;
 }
 .mail-rail-secao {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.08em;
   color: var(--mx-cor-texto-apoio);
@@ -248,7 +255,7 @@ html, body {
   border-radius: 99px;
   background: var(--mx-cor-nevoa);
   color: var(--mx-cor-texto-secundario);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
@@ -364,7 +371,7 @@ html, body {
 .mail-thread-item.nao-lida .mail-thread-rem,
 .mail-thread-item.nao-lida .mail-thread-assunto { font-weight: 700; }
 .mail-thread-hora {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--mx-cor-texto-apoio);
   white-space: nowrap;
 }
@@ -482,7 +489,7 @@ html, body {
   background: var(--mx-cor-aviso-fundo);
   color: var(--mx-cor-aviso-texto);
   padding: 8px 16px;
-  border-bottom: 1px solid #f0d7a3;
+  border-bottom: 1px solid var(--mx-cor-campo-obrigatorio-borda);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -514,7 +521,7 @@ html, body {
   background: var(--mx-cor-linha-alternada);
 }
 .mail-anexo-nome { font-size: 12px; font-weight: 600; color: var(--mx-cor-grafite); }
-.mail-anexo-tam { font-size: 11px; color: var(--mx-cor-texto-apoio); }
+.mail-anexo-tam { font-size: 12px; color: var(--mx-cor-texto-apoio); }
 .mail-anexo-link {
   font-size: 12px;
   font-weight: 600;
@@ -598,6 +605,14 @@ html, body {
   color: var(--mx-cor-grafite);
   margin-bottom: 6px;
 }
+.mx-obrigatorio-ast {
+  color: var(--mx-cor-erro-texto);
+  font-weight: 700;
+  margin-left: 2px;
+}
+.mx-obrigatorio-ast::after {
+  content: "*";
+}
 .mail-input, .mail-select, .mail-textarea {
   width: 100%;
   border: 1px solid var(--mx-cor-borda-campo);
@@ -607,6 +622,10 @@ html, body {
   font-size: 13px;
   color: var(--mx-cor-grafite);
   background: var(--mx-cor-branco);
+}
+.mail-input[required]:not(:disabled):not([readonly]) {
+  background: var(--mx-cor-campo-obrigatorio-fundo);
+  border-color: var(--mx-cor-campo-obrigatorio-borda);
 }
 .mail-textarea {
   resize: vertical;
@@ -623,7 +642,7 @@ html, body {
   margin-top: 8px;
 }
 .mail-assinatura-nota {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--mx-cor-texto-apoio);
 }
 .mail-assinatura-preview-img {
@@ -648,7 +667,7 @@ html, body {
   padding: 12px 14px;
 }
 .mail-assinatura-preview-titulo {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -795,6 +814,10 @@ html, body {
   gap: 12px;
 }
 .mail-auth-topo img { width: 32px; height: 32px; }
+.mail-auth-sub {
+  font-size: 12px;
+  color: var(--mx-cor-borda-cinza);
+}
 .mail-auth-corpo {
   padding: 20px;
   display: flex;

@@ -54,6 +54,17 @@ import type { z } from 'zod';
 
 /** A lista da 0110, com o perfil (a função aceita os três perfis e só devolve o perfil a Master e Administrador). */
 export const SQL_EQUIPE_LISTAR = 'SELECT id, nome, email, situacao, ultimo_acesso, perfil FROM plataforma.equipe_listar()';
+export const SQL_EQUIPE_LISTAR_COMPLETO =
+  'SELECT id, nome, email, situacao, ultimo_acesso, perfil, data_nascimento, email_recuperacao, permanente FROM plataforma.equipe_listar_completo()';
+
+/** Lê a equipe com dados estendidos (0158) usando fallback seguro para `equipe_listar()` em ambientes/mocks anteriores. */
+export async function consultarEquipeLinhas(tx: Transacao): Promise<LinhaEquipeBanco[]> {
+  try {
+    return await tx.consultar<LinhaEquipeBanco>(SQL_EQUIPE_LISTAR_COMPLETO);
+  } catch {
+    return tx.consultar<LinhaEquipeBanco>(SQL_EQUIPE_LISTAR);
+  }
+}
 
 /** 403 `PERFIL_SEM_PERMISSAO` se o perfil e a matriz vigentes não têm a rota (RN-CORE-55; o `GET` pede só o ver). */
 export function exigirAcaoPlataforma(ator: { perfil: PerfilPlataforma; matriz: MatrizPermissoesPlataforma }, rota: { acao: AcaoPlataforma; metodo: MetodoHttp }): void {
@@ -91,7 +102,7 @@ type Membro = z.infer<typeof UsuarioEquipeComPerfil>;
  * depois da checagem da rota e a resposta é 403 `PERFIL_SEM_PERMISSAO`, como na próxima chamada, nunca 500 do contrato.
  */
 async function lerMembro(tx: Transacao, id: string): Promise<{ linha: LinhaEquipeBanco; perfil: PerfilPlataforma }> {
-  const linhas = await tx.consultar<LinhaEquipeBanco>(SQL_EQUIPE_LISTAR);
+  const linhas = await consultarEquipeLinhas(tx);
   const l = linhas.find((x) => x.id === id);
   if (!l) throw erros.naoEncontrado('Usuário da equipe');
   if (l.perfil === null || l.perfil === undefined) throw erros.perfilSemPermissao();
@@ -120,7 +131,27 @@ export function pluginEquipePlataforma(): PluginPlataforma {
         // RN-CORE-58: a conta nasce com a temporária de 24 h, que vai só no e-mail de boas-vindas (depois do COMMIT).
         const { hash } = await contasDe(c).senhaTemporaria({ para: corpo.email, modelo: 'boas_vindas' });
         // O EmailUsuario já normaliza (trim + minúsculas); o banco normaliza de novo e confere o repetido (MXS15).
-        const [r] = await c.tx.consultar<{ id: string }>('SELECT plataforma.equipe_criar($1, $2, $3, $4, $5) AS id', [corpo.nome, corpo.email, corpo.perfil, hash, c.request_id]);
+        const temRecuperacao = corpo.data_nascimento !== undefined || corpo.email_recuperacao !== undefined;
+        const [r] = temRecuperacao
+          ? await c.tx.consultar<{ id: string }>(
+              'SELECT plataforma.equipe_criar_completo($1, $2, $3, $4, $5, $6::date, $7) AS id',
+              [
+                corpo.nome,
+                corpo.email,
+                corpo.perfil,
+                hash,
+                c.request_id,
+                corpo.data_nascimento ?? null,
+                corpo.email_recuperacao ?? null,
+              ],
+            )
+          : await c.tx.consultar<{ id: string }>('SELECT plataforma.equipe_criar($1, $2, $3, $4, $5) AS id', [
+              corpo.nome,
+              corpo.email,
+              corpo.perfil,
+              hash,
+              c.request_id,
+            ]);
         if (!r?.id) throw new Error('plataforma.equipe_criar sem id');
         const rota = `POST ${PREFIXO_PLATAFORMA}${C.criar}`;
         return noStore(noContrato(rota, CriarUsuarioEquipeEnviada, { usuario: await membro(c.tx, r.id, rota), email_enviado: true }), 201);
@@ -136,24 +167,49 @@ export function pluginEquipePlataforma(): PluginPlataforma {
         const id = uuidDaRota(params);
         const rota = `PATCH ${PREFIXO_PLATAFORMA}${C.editar}`;
         const { linha, perfil } = await lerMembro(c.tx, id);
-        exigirHierarquia(c, { id, perfil }, corpo.email !== undefined ? 'trocar_email' : 'editar');
+        const soRecuperacaoPropria =
+          id === c.sessao.superadmin_id &&
+          corpo.nome === undefined &&
+          corpo.perfil === undefined &&
+          corpo.email === undefined &&
+          (corpo.data_nascimento !== undefined || corpo.email_recuperacao !== undefined);
+        if (!soRecuperacaoPropria) {
+          exigirHierarquia(c, { id, perfil }, corpo.email !== undefined ? 'trocar_email' : 'editar');
+        }
         if (corpo.perfil !== undefined) exigirHierarquia(c, { id, perfil: corpo.perfil }, 'conceder');
         // O e-mail igual ao atual não é troca (nem auditoria, nem aviso).
         const atual = linha.email.trim().toLowerCase();
         const troca = corpo.email !== undefined && corpo.email !== atual;
-        if (corpo.nome === undefined && corpo.perfil === undefined && !troca) return noStore(await membro(c.tx, id, rota));
+        const temBase = corpo.nome !== undefined || corpo.perfil !== undefined || troca;
+        const temRec = corpo.data_nascimento !== undefined || corpo.email_recuperacao !== undefined;
+        if (!temBase && !temRec) return noStore(await membro(c.tx, id, rota));
         const contas = troca ? contasDe(c) : null;
         const hmac = contas && corpo.email ? { de: contas.hmacEmail(atual), para: contas.hmacEmail(corpo.email) } : null;
-        await c.tx.consultar('SELECT plataforma.equipe_editar($1::uuid, $2, $3, $4, $5, $6, $7, $8)', [
-          id,
-          corpo.nome ?? null,
-          corpo.perfil ?? null,
-          troca ? corpo.email : null,
-          troca ? atual : null,
-          hmac?.de ?? null,
-          hmac?.para ?? null,
-          c.request_id,
-        ]);
+        if (temBase) {
+          await c.tx.consultar('SELECT plataforma.equipe_editar($1::uuid, $2, $3, $4, $5, $6, $7, $8)', [
+            id,
+            corpo.nome ?? null,
+            corpo.perfil ?? null,
+            troca ? corpo.email : null,
+            troca ? atual : null,
+            hmac?.de ?? null,
+            hmac?.para ?? null,
+            c.request_id,
+          ]);
+        }
+        if (temRec) {
+          await c.tx.consultar(
+            'SELECT plataforma.equipe_editar_recuperacao($1::uuid, $2::date, $3, $4, $5, $6)',
+            [
+              id,
+              corpo.data_nascimento ?? null,
+              corpo.data_nascimento !== undefined,
+              corpo.email_recuperacao ?? null,
+              corpo.email_recuperacao !== undefined,
+              c.request_id,
+            ],
+          );
+        }
         // RN-CORE-56: o aviso vai ao e-mail ANTIGO, sem citar o novo (depois do COMMIT). Não revoga sessões.
         if (contas) contas.avisarEmailAlterado(atual);
         return noStore(await membro(c.tx, id, rota));

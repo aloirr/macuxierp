@@ -19,15 +19,191 @@ import { EmailUsuario, Instante } from './portal-config';
 import { MODELO_HTML_SENHA_TEMPORARIA } from './email-senha-temporaria-html';
 import { plural } from './texto';
 
+/** Mascara o e-mail de recuperação preservando no máximo 2 caracteres iniciais e o domínio (`jo***@dominio.com`). */
+export function mascararEmailRecuperacao(email: string): string {
+  const limpo = email.trim().toLowerCase();
+  const pos = limpo.indexOf('@');
+  if (pos <= 0 || pos === limpo.length - 1) return '***';
+  const local = limpo.slice(0, pos);
+  const dominio = limpo.slice(pos + 1);
+  const prefixo = local.length <= 2 ? local.slice(0, 1) : local.slice(0, 2);
+  return `${prefixo}***@${dominio}`;
+}
+
+/** Valida `YYYY-MM-DD` no calendário real (1900..2100) e garante que não é data futura (`<= hoje`). */
+export function validarDataNascimentoCalendario(iso: string, agora: Date = new Date()): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim());
+  if (!m) return false;
+  const ano = Number(m[1]);
+  const mes = Number(m[2]);
+  const dia = Number(m[3]);
+  if (ano < 1900 || ano > 2100 || mes < 1 || mes > 12 || dia < 1 || dia > 31) return false;
+  const d = new Date(Date.UTC(ano, mes - 1, dia));
+  if (d.getUTCFullYear() !== ano || d.getUTCMonth() !== mes - 1 || d.getUTCDate() !== dia) return false;
+  const hojeIso = agora.toISOString().slice(0, 10);
+  return iso.trim() <= hojeIso;
+}
+
+/** Converte `DD/MM/AAAA` para `YYYY-MM-DD` validando data real de calendário e não futura. */
+export function converterDataBrParaIso(valor: string, agora?: Date): string | null {
+  const limpo = valor.trim();
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(limpo);
+  if (!m) return null;
+  const iso = `${m[3]}-${m[2]}-${m[1]}`;
+  return validarDataNascimentoCalendario(iso, agora) ? iso : null;
+}
+
+/** Aceita `DD/MM/AAAA` ou `YYYY-MM-DD`, valida calendário real e não futura, e devolve `YYYY-MM-DD` ou `null`. */
+export function normalizarDataNascimento(valor: string | null | undefined, agora?: Date): string | null {
+  if (!valor) return null;
+  const limpo = valor.trim();
+  if (/^\d{2}\/\d{2}\/\d{4}$/.test(limpo)) return converterDataBrParaIso(limpo, agora);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(limpo)) return validarDataNascimentoCalendario(limpo, agora) ? limpo : null;
+  return null;
+}
+
+/** Converte `YYYY-MM-DD` para `DD/MM/AAAA` para exibição/edição em pt-BR. */
+export function converterIsoParaDataBr(valor: string | null | undefined): string {
+  if (!valor) return '';
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(valor.trim());
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
+}
+
+export const DataNascimentoIso = z
+  .string()
+  .trim()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Informe a data de nascimento no formato DD/MM/AAAA.')
+  .refine((v) => validarDataNascimentoCalendario(v), 'Data de nascimento inválida.');
+
+export const DataNascimentoEntrada = z
+  .string()
+  .trim()
+  .regex(/^(\d{4}-\d{2}-\d{2}|\d{2}\/\d{2}\/\d{4})$/, 'Informe a data de nascimento no formato DD/MM/AAAA.')
+  .refine((v) => normalizarDataNascimento(v) !== null, 'Data de nascimento inválida.');
+
+export const MAX_FALHAS_RECUPERACAO = 5;
+export const BLOQUEIO_RECUPERACAO_MINUTOS = 15;
+
+export interface ContaRecuperacaoUnificada {
+  encontrada: boolean;
+  ativa: boolean;
+  email: string;
+  email_recuperacao: string | null;
+  data_nascimento: string | null;
+  recuperacao_falhas: number;
+  recuperacao_bloqueado_ate: Date | null;
+}
+
+export interface EntradaRecuperacaoUnificada {
+  email_recuperacao: string;
+  data_nascimento?: string | null;
+}
+
+export type ResultadoRecuperacaoUnificada =
+  | {
+      status: 'ok';
+      cenario: 'confirmar_email' | 'cadastrar_recuperacao';
+      email_destino: string;
+      salvar_email_recuperacao: boolean;
+    }
+  | { status: 'nao_encontrada' }
+  | { status: 'bloqueada'; bloqueado_ate: Date }
+  | { status: 'email_recuperacao_invalido' }
+  | { status: 'sem_data_nascimento' }
+  | { status: 'dados_nao_conferem'; novas_falhas: number; novo_bloqueado_ate: Date | null };
+
+/**
+ * RN-CORE-13 (recuperação unificada 3 passos):
+ * - Cenário A (já possui `email_recuperacao`): exige confirmação exata do e-mail de recuperação.
+ * - Cenário B (ainda não possui `email_recuperacao`): valida `data_nascimento` igual à cadastrada e grava o e-mail pessoal.
+ * - Brute-force: 5 falhas consecutivas travam novas tentativas por 15 minutos.
+ */
+export function avaliarRecuperacaoUnificada(
+  conta: ContaRecuperacaoUnificada,
+  entrada: EntradaRecuperacaoUnificada,
+  agora: Date,
+): ResultadoRecuperacaoUnificada {
+  if (!conta.encontrada || !conta.ativa) {
+    return { status: 'nao_encontrada' };
+  }
+
+  if (conta.recuperacao_bloqueado_ate && conta.recuperacao_bloqueado_ate.getTime() > agora.getTime()) {
+    return { status: 'bloqueada', bloqueado_ate: conta.recuperacao_bloqueado_ate };
+  }
+
+  const emailConta = conta.email.trim().toLowerCase();
+  const emailRec = entrada.email_recuperacao.trim().toLowerCase();
+  if (!emailRec || !emailRec.includes('@') || emailRec.length > 180 || emailRec === emailConta) {
+    return { status: 'email_recuperacao_invalido' };
+  }
+
+  const falhasBase =
+    conta.recuperacao_bloqueado_ate && conta.recuperacao_bloqueado_ate.getTime() <= agora.getTime()
+      ? 0
+      : Math.max(0, conta.recuperacao_falhas);
+
+  const registrarFalha = (): ResultadoRecuperacaoUnificada => {
+    const novas = falhasBase + 1;
+    const bloq = novas >= MAX_FALHAS_RECUPERACAO ? new Date(agora.getTime() + BLOQUEIO_RECUPERACAO_MINUTOS * 60_000) : null;
+    return { status: 'dados_nao_conferem', novas_falhas: novas, novo_bloqueado_ate: bloq };
+  };
+
+  if (conta.email_recuperacao) {
+    const atual = conta.email_recuperacao.trim().toLowerCase();
+    if (emailRec !== atual) return registrarFalha();
+    return {
+      status: 'ok',
+      cenario: 'confirmar_email',
+      email_destino: atual,
+      salvar_email_recuperacao: false,
+    };
+  }
+
+  const dnConta = normalizarDataNascimento(conta.data_nascimento, agora);
+  if (!dnConta) return { status: 'sem_data_nascimento' };
+
+  const dnEntrada = normalizarDataNascimento(entrada.data_nascimento, agora);
+  if (!dnEntrada || dnEntrada !== dnConta) return registrarFalha();
+
+  return {
+    status: 'ok',
+    cenario: 'cadastrar_recuperacao',
+    email_destino: emailRec,
+    salvar_email_recuperacao: true,
+  };
+}
+
+export const ModoRecuperacaoSenha = z.enum(['confirmar_email', 'cadastrar_recuperacao']);
+export type ModoRecuperacaoSenha = z.infer<typeof ModoRecuperacaoSenha>;
+
+export const ConsultarEsqueciEntrada = z.object({ email: EmailUsuario });
+export type ConsultarEsqueciEntrada = z.infer<typeof ConsultarEsqueciEntrada>;
+
+export const ConsultarEsqueciResposta = z.object({
+  modo: ModoRecuperacaoSenha,
+  email_mascarado: z.string().nullable().optional(),
+  possui_data_nascimento: z.boolean().optional(),
+});
+export type ConsultarEsqueciResposta = z.infer<typeof ConsultarEsqueciResposta>;
+
 /**
  * Pedido da senha temporária pela tela de login (RN-CORE-13): um pedido novo substitui a temporária anterior. A conta é
  * achada pelo e-mail (ADR 0021): usuário de empresa ou, sem ele, superadmin. `empresa`: opcional e ignorado (§6).
  */
-export const PedirSenhaTemporariaEntrada = z.object({ empresa: z.unknown().optional(), email: EmailUsuario });
+export const PedirSenhaTemporariaEntrada = z.object({
+  empresa: z.unknown().optional(),
+  email: EmailUsuario,
+  email_recuperacao: EmailUsuario.optional(),
+  data_nascimento: DataNascimentoEntrada.optional(),
+});
 export type PedirSenhaTemporariaEntrada = z.infer<typeof PedirSenhaTemporariaEntrada>;
 
 /** Pedido da senha temporária do superadmin (RN-CORE-13): um pedido novo substitui a temporária anterior. */
-export const PedirSenhaTemporariaPlataformaEntrada = z.object({ email: EmailUsuario });
+export const PedirSenhaTemporariaPlataformaEntrada = z.object({
+  email: EmailUsuario,
+  email_recuperacao: EmailUsuario.optional(),
+  data_nascimento: DataNascimentoEntrada.optional(),
+});
 export type PedirSenhaTemporariaPlataformaEntrada = z.infer<typeof PedirSenhaTemporariaPlataformaEntrada>;
 
 /** Confirmação neutra do BKO e do `/config` (ADR 0021, seção "Textos": travada pelo PO em 28/11/2026, exatamente assim). */
@@ -43,6 +219,7 @@ export type SituacaoEsqueciResposta = z.infer<typeof SituacaoEsqueciResposta>;
 
 export const CAMINHOS_ESQUECI_SENHA = Object.freeze({
   tenant: '/v1/auth/esqueci',
+  consultar: '/v1/auth/esqueci/consultar',
   plataforma: '/v1/plataforma/auth/esqueci',
   situacao: '/v1/auth/esqueci/situacao',
 } as const);

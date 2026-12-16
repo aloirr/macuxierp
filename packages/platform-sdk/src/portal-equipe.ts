@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { PADRAO_UUID } from './banco';
 import { SenhaConfirmacao } from './confirmar-senha';
 import { PerfilPlataforma, PerfilPlataformaDaTela } from './perfis-plataforma';
+import { DataNascimentoIso } from './esqueci-senha';
 import { EmailUsuario, Instante, EmailEnviadoResposta } from './portal-config';
 
 const IdEquipe = z.string().regex(PADRAO_UUID);
@@ -97,6 +98,13 @@ export const ROTULO_SITUACAO_EQUIPE: Readonly<Record<SituacaoEquipe, string>> = 
   inativo: 'Inativo',
 });
 
+const DataNascimentoEquipe = DataNascimentoIso;
+
+const EmailRecuperacaoEquipe = z
+  .union([EmailUsuario, z.literal('')])
+  .transform((v) => (v === '' ? null : v))
+  .nullable();
+
 /**
  * Um usuário da equipe na lista. Só estes campos: nunca senha, hash, temporária, segredo nem MFA (o `z.object` descarta
  * o que vier a mais do banco). Os dois perfis aprovados podem ler o e-mail da equipe.
@@ -108,6 +116,9 @@ export const UsuarioEquipe = z.object({
   situacao: z.enum(SITUACOES_EQUIPE),
   /** Opcional na leitura de respostas da API anterior à T-0140-B. */
   perfil: PerfilPlataforma.optional(),
+  data_nascimento: DataNascimentoEquipe.nullable().optional(),
+  email_recuperacao: EmailUsuario.nullable().optional(),
+  permanente: z.boolean().optional(),
   /** Último login no `/config` (ISO 8601 UTC; a entrada pelo BKO não conta, 0092); `null` = nunca entrou. */
   ultimo_acesso_em: Instante.nullable(),
 });
@@ -119,8 +130,7 @@ export function veEmailDaEquipe(perfil: string): boolean {
 }
 
 /**
- * Linha da `plataforma.equipe_listar()` (0092): `id, nome, email, situacao, ultimo_acesso`. O que vier a mais (hash,
- * MFA) não é lido; `situacao` fora de `SITUACOES_EQUIPE` falha no contrato (500, erro nosso).
+ * Linha da `plataforma.equipe_listar()` / `equipe_listar_completo()`: `id, nome, email, situacao, ultimo_acesso`.
  */
 export interface LinhaEquipeBanco {
   id: string;
@@ -130,12 +140,24 @@ export interface LinhaEquipeBanco {
   ultimo_acesso: Date | string | null;
   /** 0093/0110: preenchido só quando o ator é Master ou Administrador (nulo para o Analista). */
   perfil?: PerfilPlataforma | null;
+  data_nascimento?: Date | string | null;
+  email_recuperacao?: string | null;
+  permanente?: boolean | null;
 }
 
 /** E-mail gravado fora do `EmailUsuario` (cadastro antigo) sai omitido só naquela linha, sem derrubar a lista (como o /eu). */
 function emailDaLinha(email: string): { email?: string } {
   const r = EmailUsuario.safeParse(email);
   return r.success ? { email: r.data } : {};
+}
+
+function dataNascimentoIsoDaLinha(dn: Date | string | null | undefined): string | null | undefined {
+  if (dn === undefined) return undefined;
+  if (dn === null) return null;
+  if (dn instanceof Date) return dn.toISOString().slice(0, 10);
+  const s = String(dn).trim();
+  const m = /^(\d{4}-\d{2}-\d{2})/.exec(s);
+  return m ? m[1]! : null;
 }
 
 /**
@@ -145,13 +167,35 @@ function emailDaLinha(email: string): { email?: string } {
 export function usuarioEquipeDaLinha(
   l: LinhaEquipeBanco,
   o: { verEmail: boolean; verPerfil?: boolean },
-): { id: string; nome: string; email?: string; situacao: string; perfil?: PerfilPlataforma; ultimo_acesso_em: string | null } {
+): {
+  id: string;
+  nome: string;
+  email?: string;
+  situacao: string;
+  perfil?: PerfilPlataforma;
+  data_nascimento?: string | null;
+  email_recuperacao?: string | null;
+  permanente?: boolean;
+  ultimo_acesso_em: string | null;
+} {
+  const dn = dataNascimentoIsoDaLinha(l.data_nascimento);
+  const emailRec =
+    l.email_recuperacao === undefined
+      ? undefined
+      : l.email_recuperacao === null
+        ? null
+        : EmailUsuario.safeParse(l.email_recuperacao).success
+          ? l.email_recuperacao.trim().toLowerCase()
+          : null;
   return {
     id: l.id,
     nome: l.nome,
     ...(o.verEmail ? emailDaLinha(l.email) : {}),
     situacao: l.situacao,
     ...(o.verPerfil && l.perfil !== undefined && l.perfil !== null ? { perfil: l.perfil } : {}),
+    ...(dn !== undefined ? { data_nascimento: dn } : {}),
+    ...(o.verEmail && emailRec !== undefined ? { email_recuperacao: emailRec } : {}),
+    ...(l.permanente !== undefined && l.permanente !== null ? { permanente: l.permanente } : {}),
     ultimo_acesso_em: l.ultimo_acesso === null ? null : new Date(l.ultimo_acesso).toISOString(),
   };
 }
@@ -161,7 +205,19 @@ export const EquipeMacuxi = z.object({ usuarios: z.array(UsuarioEquipe) });
 export type EquipeMacuxi = z.infer<typeof EquipeMacuxi>;
 
 /** `POST /equipe`: o perfil só entre os da tela (o Master nunca, RN-CORE-53). */
-export const CriarUsuarioEquipeEntrada = z.object({ nome: NomeEquipe, email: EmailUsuario, perfil: PerfilPlataformaDaTela }).strict();
+export const CriarUsuarioEquipeEntrada = z
+  .object({
+    nome: NomeEquipe,
+    email: EmailUsuario,
+    perfil: PerfilPlataformaDaTela,
+    data_nascimento: DataNascimentoEquipe.nullable().optional(),
+    email_recuperacao: EmailRecuperacaoEquipe.optional(),
+  })
+  .strict()
+  .refine(
+    (d) => !d.email_recuperacao || d.email_recuperacao.toLowerCase() !== d.email.toLowerCase(),
+    { path: ['email_recuperacao'], message: 'O e-mail de recuperação não pode ser igual ao e-mail de acesso.' },
+  );
 export type CriarUsuarioEquipeEntrada = z.infer<typeof CriarUsuarioEquipeEntrada>;
 
 /**
@@ -185,10 +241,34 @@ export const CriarUsuarioEquipeEnviada = EmailEnviadoResposta.extend({ usuario: 
 export type CriarUsuarioEquipeEnviada = z.infer<typeof CriarUsuarioEquipeEnviada>;
 
 /** Os campos do editar que o `executar` recebe (a `senha_confirmacao` já foi separada e conferida pela apps/api). */
-const CamposEditarEquipe = z.object({ nome: NomeEquipe.optional(), perfil: PerfilPlataformaDaTela.optional(), email: EmailUsuario.optional() }).strict();
-const algumCampo = ({ nome, perfil, email }: { nome?: string | undefined; perfil?: string | undefined; email?: string | undefined }) =>
-  nome !== undefined || perfil !== undefined || email !== undefined;
-const MENSAGEM_ALGUM_CAMPO = 'Informe o nome, o perfil ou o e-mail';
+const CamposEditarEquipe = z
+  .object({
+    nome: NomeEquipe.optional(),
+    perfil: PerfilPlataformaDaTela.optional(),
+    email: EmailUsuario.optional(),
+    data_nascimento: DataNascimentoEquipe.nullable().optional(),
+    email_recuperacao: EmailRecuperacaoEquipe.optional(),
+  })
+  .strict();
+const algumCampo = ({
+  nome,
+  perfil,
+  email,
+  data_nascimento,
+  email_recuperacao,
+}: {
+  nome?: string | undefined;
+  perfil?: string | undefined;
+  email?: string | undefined;
+  data_nascimento?: string | null | undefined;
+  email_recuperacao?: string | null | undefined;
+}) =>
+  nome !== undefined ||
+  perfil !== undefined ||
+  email !== undefined ||
+  data_nascimento !== undefined ||
+  email_recuperacao !== undefined;
+const MENSAGEM_ALGUM_CAMPO = 'Informe o nome, o perfil, o e-mail, a data de nascimento ou o e-mail de recuperação';
 
 /**
  * O que a apps/web manda no `PATCH /equipe/:id` (T-0165): nome, perfil (só os da tela) e/ou e-mail; com `email`, a
@@ -200,11 +280,18 @@ export const EditarUsuarioEquipeEntrada = CamposEditarEquipe.extend({ senha_conf
   .refine(({ email, senha_confirmacao }) => email === undefined || senha_confirmacao !== undefined, {
     message: 'Confirme a sua senha para trocar o e-mail',
     path: ['senha_confirmacao'],
-  });
+  })
+  .refine(
+    (d) => !d.email || !d.email_recuperacao || d.email_recuperacao.toLowerCase() !== d.email.toLowerCase(),
+    { path: ['email_recuperacao'], message: 'O e-mail de recuperação não pode ser igual ao e-mail de acesso.' },
+  );
 export type EditarUsuarioEquipeEntrada = z.infer<typeof EditarUsuarioEquipeEntrada>;
 
 /** O corpo que a ROTA valida (sem a `senha_confirmacao`, que a apps/api separa antes: `separarSenhaConfirmacao`). */
-export const EditarUsuarioEquipeCorpo = CamposEditarEquipe.refine(algumCampo, MENSAGEM_ALGUM_CAMPO);
+export const EditarUsuarioEquipeCorpo = CamposEditarEquipe.refine(algumCampo, MENSAGEM_ALGUM_CAMPO).refine(
+  (d) => !d.email || !d.email_recuperacao || d.email_recuperacao.toLowerCase() !== d.email.toLowerCase(),
+  { path: ['email_recuperacao'], message: 'O e-mail de recuperação não pode ser igual ao e-mail de acesso.' },
+);
 export type EditarUsuarioEquipeCorpo = z.infer<typeof EditarUsuarioEquipeCorpo>;
 
 export const SituacaoUsuarioEquipeEntrada = z.object({ ativo: z.boolean() }).strict();

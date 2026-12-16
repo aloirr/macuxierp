@@ -68,7 +68,13 @@ export const CODIGOS_REGRA_0110: ReadonlySet<string> = new Set([
   'alvo_inativo',
   'permissao_invalida',
   'par_travado',
+  'conta_permanente',
+  'email_recuperacao_invalido',
 ]);
+const MENSAGENS_REGRA_0110: Readonly<Record<string, string>> = Object.freeze({
+  conta_permanente: 'Esta conta é permanente e não pode ser inativada, excluída ou ter o e-mail alterado.',
+  email_recuperacao_invalido: 'Informe um e-mail de recuperação válido e diferente do e-mail de acesso.',
+});
 /** Índice único do e-mail da equipe (0033): `email WHERE deleted_at IS NULL`, numa corrida da criação. */
 const INDICE_EMAIL_EQUIPE = 'superadmin_email_uq';
 
@@ -221,8 +227,11 @@ export function erroDaPlataforma(e: unknown): unknown {
     // cadastro fora da F2 ou repetido, limite fora de 1 a 5.000, chave cifrada ausente e evento de carga inicial fora do
     // formato (empresa fora de `ativo` e módulo desligado saem como MXI04 desde a 0039).
     // Na 0110 (T-0165), o DETAIL diz o motivo (lista fechada `CODIGOS_REGRA_0110`, em `detalhes.codigo`).
-    case '23514':
-      return new ErroApi(422, 'REGRA_PLATAFORMA', 'Pedido recusado pelas regras da plataforma', undefined, codigoDoDetalhe(e, CODIGOS_REGRA_0110));
+    case '23514': {
+      const detalhe = codigoDoDetalhe(e, CODIGOS_REGRA_0110);
+      const mensagem = (detalhe?.codigo && MENSAGENS_REGRA_0110[detalhe.codigo]) || 'Pedido recusado pelas regras da plataforma';
+      return new ErroApi(422, 'REGRA_PLATAFORMA', mensagem, undefined, detalhe);
+    }
     default:
       return e;
   }
