@@ -30,8 +30,9 @@ function conferir(trecho) {
   assert.equal(resultado.stdout, '');
 }
 
-test('consulta fechada antes do SSH, capacidade por padrão, relatório de e-mail só cifrado', () => {
+test('consultas fechadas antes do SSH, capacidade por padrão e relatórios cifrados', () => {
   assert.match(fluxo, /default: capacidade/);
+  assert.match(fluxo, /\n +- superadmin\n/);
   assert.match(fluxo, /case "\$CONSULTA" in[\s\S]*\*\) exit 2 ;;/);
   assert.match(fluxo, /python3 -I -B -' < "\.github\/scripts\/\$COLETOR" 2>\/dev\/null \|/);
   assert.match(fluxo, /-r "\$DESTINATARIO" -o "\$RUNNER_TEMP\/\$ARQUIVO"/);
@@ -42,6 +43,10 @@ test('consulta fechada antes do SSH, capacidade por padrão, relatório de e-mai
     ['', 'capacidade.py capacidade.json.age capacidade-vm'],
     ['capacidade', 'capacidade.py capacidade.json.age capacidade-vm'],
     ['email', 'diagnostico_email.py diagnostico-email.json.age diagnostico-email'],
+    ['superadmin', 'superadmin_mascarado.py superadmin.json.age superadmin-mascarado'],
+    ['superadmin --listar', null],
+    ['../superadmin', null],
+    ['superadmin\nemail', null],
     ['../email', null],
     ['email\noutra=valor', null],
   ]) {
