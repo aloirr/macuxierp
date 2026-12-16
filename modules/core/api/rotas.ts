@@ -141,6 +141,8 @@ function usuarioDto(u: LinhaUsuario, agora: Date): Usuario {
     ativo: u.ativo,
     acessa_sistema: u.acessa_sistema ?? true,
     telefone: u.telefone ?? null,
+    data_nascimento: u.data_nascimento ?? null,
+    email_recuperacao: u.email_recuperacao ?? null,
     superior: u.superior ?? null,
     gerente: u.gerente ?? null,
     situacao: situacaoDoUsuario({ ativo: u.ativo, bloqueado_ate: u.bloqueado_ate ?? null }, agora),
@@ -618,6 +620,10 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
         if (contas && email) limitar(`envio:${c.sessao.usuario_id}`, LIMITES_BKO.envio_por_remetente, c.agora);
         const temporaria = contas && email ? await contas.senhaTemporaria({ para: email, modelo: 'boas_vindas' }) : null;
         await definirAutorSeUsuario(c);
+        const emailRecuperacaoCriar = corpo.email_recuperacao ? normalizarEmailUsuario(corpo.email_recuperacao) : null;
+        if (email && emailRecuperacaoCriar && emailRecuperacaoCriar === email) {
+          throw erros.validacao({ email_recuperacao: 'O e-mail de recuperação não pode ser igual ao e-mail de acesso.' });
+        }
         const criado = await repo.criarUsuario(
           c.tx,
           {
@@ -630,6 +636,8 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
             external_id: corpo.external_id ?? null,
             acessa_sistema: acessa,
             telefone: corpo.telefone ?? null,
+            data_nascimento: corpo.data_nascimento ?? null,
+            email_recuperacao: emailRecuperacaoCriar,
             superior_id: corpo.superior_id ?? null,
             senha_hash: contas ? await contas.hashDescartado() : null,
           },
@@ -661,7 +669,13 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
       corpo: UsuarioEditarCorpo,
       async executar(c, { corpo, params }) {
         const { updated_at: token, senha_confirmacao, ...resto } = corpo;
-        const patch: PatchUsuario = { ...resto, ...(resto.email ? { email: normalizarEmailUsuario(resto.email) } : {}) };
+        const patch: PatchUsuario = {
+          ...resto,
+          ...(resto.email ? { email: normalizarEmailUsuario(resto.email) } : {}),
+          ...(resto.email_recuperacao !== undefined
+            ? { email_recuperacao: resto.email_recuperacao ? normalizarEmailUsuario(resto.email_recuperacao) : null }
+            : {}),
+        };
         await exigirFiliaisDoUsuario(c, 'editar', patch.filial_ids);
         const atual = await usuarioOuErro(c, params);
         const mudaPerfil = patch.perfil !== undefined && patch.perfil !== atual.perfil;
@@ -685,6 +699,10 @@ export function criarPluginCore(deps: DependenciasCore): PluginModulo {
           acessa_sistema: patch.acessa_sistema ?? atual.acessa_sistema ?? true,
           email: patch.email ?? atual.email,
         };
+        const emailRecEfetivo = patch.email_recuperacao !== undefined ? patch.email_recuperacao : (atual.email_recuperacao ?? null);
+        if (efetivo.email && emailRecEfetivo && emailRecEfetivo === efetivo.email) {
+          throw erros.validacao({ email_recuperacao: 'O e-mail de recuperação não pode ser igual ao e-mail de acesso.' });
+        }
         if (mudaPerfil || mudaSuperior || mudaAcesso || patch.email !== undefined) await exigirHierarquia(c, efetivo, mudaPerfil || mudaSuperior);
         await exigirSemSubordinados(c, atual.id, { muda_perfil: mudaPerfil, inativa_ou_exclui: false });
         if (patch.email && trocaEmail) {

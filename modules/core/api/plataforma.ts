@@ -170,7 +170,20 @@ export interface RepositorioPlataforma {
   listarUsuarios(tx: Transacao, id: string): Promise<ItemUsuarioBanco[]>;
   /** `empresa_filiais_listar` (0086, T-0130): as filiais não excluídas ({id, nome, padrao}), a padrão primeiro; sem CNPJ nem endereço. P0002 = 404. */
   listarFiliais(tx: Transacao, id: string): Promise<FilialConfig[]>;
-  criarUsuario(tx: Transacao, p: { id: string; email: string; nome: string; perfil: string; senha_hash: string; filial_ids: readonly string[]; request_id: string }): Promise<ItemUsuarioBanco>;
+  criarUsuario(
+    tx: Transacao,
+    p: {
+      id: string;
+      email: string;
+      nome: string;
+      perfil: string;
+      senha_hash: string;
+      filial_ids: readonly string[];
+      request_id: string;
+      data_nascimento?: string | null;
+      email_recuperacao?: string | null;
+    },
+  ): Promise<ItemUsuarioBanco>;
   /** 0110: `email_atual`, `hmac_de` e `hmac_para` só quando o patch traz `email` (RN-CORE-56); sem e-mail, NULL. */
   editarUsuario(tx: Transacao, p: { id: string; usuario: string; patch: UsuarioConfigEditar; email_atual?: string; hmac_de?: string; hmac_para?: string; request_id: string }): Promise<ItemUsuarioBanco>;
   /** 0110 `empresa_usuario_email`: o e-mail completo (audita `revelar_email` sem o valor); só para o HMAC de, o aviso e o envio. */
@@ -600,7 +613,17 @@ export function criarPluginPlataformaCore(deps: DependenciasPlataformaCore): Plu
         const contas = contasOuErro(c);
         await exigirFiliaisDoUsuario(c.tx, id, 'criar', corpo.filial_ids);
         // RN-CORE-58: a conta nasce com um hash que ninguém conhece; a temporária (24 h) vai por e-mail no modelo boas-vindas.
-        const u = await repo.criarUsuario(c.tx, { id, email: corpo.email, nome: corpo.nome, perfil: corpo.perfil, senha_hash: await contas.hashDescartado(), filial_ids: corpo.filial_ids, request_id: c.request_id });
+        const u = await repo.criarUsuario(c.tx, {
+          id,
+          email: corpo.email,
+          nome: corpo.nome,
+          perfil: corpo.perfil,
+          senha_hash: await contas.hashDescartado(),
+          filial_ids: corpo.filial_ids,
+          request_id: c.request_id,
+          ...(corpo.data_nascimento !== undefined ? { data_nascimento: corpo.data_nascimento } : {}),
+          ...(corpo.email_recuperacao !== undefined ? { email_recuperacao: corpo.email_recuperacao } : {}),
+        });
         const { hash } = await contas.senhaTemporaria({ para: corpo.email, modelo: 'boas_vindas' });
         await repo.enviarSenhaTemporariaUsuario(c.tx, { id, usuario: u.id, temporaria_hash: hash, request_id: c.request_id });
         return { status: 201, ...semCache(envioEmail(u)) };

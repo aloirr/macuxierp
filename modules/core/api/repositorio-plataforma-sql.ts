@@ -355,7 +355,37 @@ export class RepositorioPlataformaSql implements RepositorioPlataforma {
     }
   }
 
-  criarUsuario(tx: Transacao, p: { id: string; email: string; nome: string; perfil: string; senha_hash: string; filial_ids: readonly string[]; request_id: string }): Promise<ItemUsuarioBanco> {
+  criarUsuario(
+    tx: Transacao,
+    p: {
+      id: string;
+      email: string;
+      nome: string;
+      perfil: string;
+      senha_hash: string;
+      filial_ids: readonly string[];
+      request_id: string;
+      data_nascimento?: string | null;
+      email_recuperacao?: string | null;
+    },
+  ): Promise<ItemUsuarioBanco> {
+    if (p.data_nascimento !== undefined || p.email_recuperacao !== undefined) {
+      return usuario(
+        tx,
+        'SELECT plataforma.empresa_usuario_criar_completo($1::uuid, $2, $3, $4, $5, $6::uuid[], $7, $8::date, $9) u',
+        [
+          p.id,
+          p.email,
+          p.nome,
+          p.perfil,
+          p.senha_hash,
+          p.filial_ids,
+          p.request_id,
+          p.data_nascimento ?? null,
+          p.email_recuperacao ?? null,
+        ],
+      );
+    }
     return usuario(tx, 'SELECT plataforma.empresa_usuario_criar($1::uuid, $2, $3, $4, $5, $6::uuid[], $7) u', [
       p.id, p.email, p.nome, p.perfil, p.senha_hash, p.filial_ids, p.request_id,
     ]);

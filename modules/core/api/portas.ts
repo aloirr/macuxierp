@@ -46,6 +46,8 @@ export interface LinhaUsuario {
   acessa_sistema?: boolean;
   /** Dado pessoal: só na resposta da API, nunca em log, evento nem auditoria. */
   telefone?: string | null;
+  data_nascimento?: string | null;
+  email_recuperacao?: string | null;
   superior_id?: string | null;
   /** RN-CORE-43 e RN-CORE-45: preenchidos pela rota (`enriquecer`), não pela consulta do usuário. */
   superior?: ResumoUsuario | null;
@@ -56,7 +58,12 @@ export interface LinhaUsuario {
   updated_at: Date;
 }
 
-export type PatchUsuario = Partial<Pick<LinhaUsuario, 'nome' | 'perfil' | 'filial_ids' | 'ativo' | 'email' | 'telefone' | 'acessa_sistema' | 'superior_id'>> & {
+export type PatchUsuario = Partial<
+  Pick<
+    LinhaUsuario,
+    'nome' | 'perfil' | 'filial_ids' | 'ativo' | 'email' | 'telefone' | 'data_nascimento' | 'email_recuperacao' | 'acessa_sistema' | 'superior_id'
+  >
+> & {
   /** Dar acesso a quem não tinha (RN-CORE-46): a senha provisória nasce junto, senão o CHECK do banco recusa. */
   senha_hash?: string;
 };

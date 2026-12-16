@@ -5,7 +5,7 @@
  * O e-mail vem só mascarado (`plataforma.mascarar_email`, LGPD); a tela não recalcula regra: usa `acoes` e
  * `ultimo_admin_ativo` de cada linha.
  */
-import { EmailUsuario, IsencaoLicenca, PERFIS } from '@macuxierp/platform-sdk';
+import { DataNascimentoIso, EmailUsuario, IsencaoLicenca, PERFIS } from '@macuxierp/platform-sdk';
 import { z } from 'zod';
 
 const Uuid = z.string().uuid();
@@ -46,6 +46,13 @@ export const MENSAGEM_FILIAL_FORA_DA_EMPRESA = 'Escolha só filiais desta empres
 /** RN-CORE-17: e-mail de usuário não excluído (ativo, bloqueado ou inativo) do mesmo tenant. */
 export const MENSAGEM_EMAIL_EM_USO_NA_EMPRESA = 'Já existe usuário com este e-mail';
 
+const DataNascimentoConfig = DataNascimentoIso;
+
+const EmailRecuperacaoConfig = z
+  .union([EmailUsuario, z.literal('')])
+  .transform((v) => (v === '' ? null : v))
+  .nullable();
+
 /** Linha da tabela Usuários da Config. `email_mascarado`: 2 primeiros caracteres + '****@' + domínio, ou `null` para usuário sem acesso ao sistema (RN-CORE-46). */
 export const UsuarioConfig = z.object({
   id: Uuid,
@@ -57,6 +64,8 @@ export const UsuarioConfig = z.object({
   ultimo_acesso_em: z.string().datetime().nullable(),
   deve_trocar_senha: z.boolean(),
   isencao_licenca: IsencaoLicenca.nullable().optional(),
+  data_nascimento: DataNascimentoConfig.nullable().optional(),
+  email_recuperacao: EmailUsuario.nullable().optional(),
   ultimo_admin_ativo: z.boolean(),
   acoes: z.array(AcaoUsuario),
 });
@@ -65,12 +74,19 @@ export type UsuarioConfig = z.infer<typeof UsuarioConfig>;
 export const ListaUsuariosConfig = z.object({ itens: z.array(UsuarioConfig) });
 export type ListaUsuariosConfig = z.infer<typeof ListaUsuariosConfig>;
 
-export const UsuarioConfigCriar = z.object({
-  nome: z.string().trim().min(2).max(80),
-  email: EmailUsuario,
-  perfil: PerfilUsuario,
-  filial_ids: z.array(Uuid).default([]),
-});
+export const UsuarioConfigCriar = z
+  .object({
+    nome: z.string().trim().min(2).max(80),
+    email: EmailUsuario,
+    perfil: PerfilUsuario,
+    filial_ids: z.array(Uuid).default([]),
+    data_nascimento: DataNascimentoConfig.nullable().optional(),
+    email_recuperacao: EmailRecuperacaoConfig.optional(),
+  })
+  .refine(
+    (d) => !d.email_recuperacao || d.email_recuperacao.toLowerCase() !== d.email.toLowerCase(),
+    { path: ['email_recuperacao'], message: 'O e-mail de recuperação não pode ser igual ao e-mail de acesso.' },
+  );
 export type UsuarioConfigCriar = z.infer<typeof UsuarioConfigCriar>;
 
 /** Campos do editar; `email` (T-0165, RN-CORE-56) exige a senha de quem edita em `senha_confirmacao` (a API a separa do corpo). */
@@ -79,12 +95,18 @@ const camposUsuarioConfigEditar = {
   perfil: PerfilUsuario,
   filial_ids: z.array(Uuid),
   email: EmailUsuario,
+  data_nascimento: DataNascimentoConfig.nullable(),
+  email_recuperacao: EmailRecuperacaoConfig,
 };
 export const UsuarioConfigEditar = z
   .object(camposUsuarioConfigEditar)
   .partial()
   .strict()
-  .refine((v) => Object.keys(v).length > 0, { message: 'Nada para alterar' });
+  .refine((v) => Object.keys(v).length > 0, { message: 'Nada para alterar' })
+  .refine(
+    (d) => !d.email || !d.email_recuperacao || d.email_recuperacao.toLowerCase() !== d.email.toLowerCase(),
+    { path: ['email_recuperacao'], message: 'O e-mail de recuperação não pode ser igual ao e-mail de acesso.' },
+  );
 export type UsuarioConfigEditar = z.infer<typeof UsuarioConfigEditar>;
 
 /** O que a tela envia no PATCH: o editar mais a senha de quem edita, obrigatória só com `email` (RN-CORE-56). */
