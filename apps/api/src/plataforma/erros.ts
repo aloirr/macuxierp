@@ -10,6 +10,7 @@ import {
   CODIGO_ULTIMO_ADMIN_EQUIPE,
   CODIGO_SEM_ACESSO_CONFIG,
   CODIGO_TROCAR_SENHA,
+  CODIGOS_ERRO_EXCLUIR_EMPRESA,
   CODIGOS_ESTADO_MUDOU_ZERAR,
   ErroApi,
   erros,
@@ -21,6 +22,7 @@ import {
   MENSAGEM_ULTIMO_ADMIN_EQUIPE,
   MENSAGEM_SEM_CREDENCIAL_FDV,
   MENSAGENS_CARGA_PORTAL,
+  MENSAGENS_EXCLUIR_EMPRESA,
   SQLSTATES_CARGA_PORTAL,
 } from '@macuxierp/platform-sdk';
 import { MSG_SEM_LICENCA } from '@macuxierp/integracao-fdv/contracts';
@@ -220,6 +222,20 @@ export function erroDaPlataforma(e: unknown): unknown {
       }
       if (hint === 'SEGREDO_PENDENTE_AUSENTE') {
         return new ErroApi(422, 'SEGREDO_PENDENTE_AUSENTE', 'Inicie o cadastro do autenticador antes de ativar.');
+      }
+      if (hint === CODIGOS_ERRO_EXCLUIR_EMPRESA.producaoFiscal) {
+        return new ErroApi(422, CODIGOS_ERRO_EXCLUIR_EMPRESA.producaoFiscal, MENSAGENS_EXCLUIR_EMPRESA.producaoFiscal);
+      }
+      if (hint === CODIGOS_ERRO_EXCLUIR_EMPRESA.empresaSistema) {
+        return new ErroApi(422, CODIGOS_ERRO_EXCLUIR_EMPRESA.empresaSistema, MENSAGENS_EXCLUIR_EMPRESA.empresaSistema);
+      }
+      if (hint === CODIGOS_ERRO_EXCLUIR_EMPRESA.codigoConfirmacaoInvalido) {
+        return new ErroApi(
+          400,
+          CODIGOS_ERRO_EXCLUIR_EMPRESA.codigoConfirmacaoInvalido,
+          MENSAGENS_EXCLUIR_EMPRESA.codigoConfirmacaoInvalido,
+          { codigo_confirmacao: MENSAGENS_EXCLUIR_EMPRESA.codigoConfirmacaoInvalido },
+        );
       }
       return new ErroApi(422, 'REGRA_PLATAFORMA', 'Pedido recusado pelas regras da plataforma');
     }

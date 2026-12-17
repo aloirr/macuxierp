@@ -58,3 +58,4 @@ export * from './setup-smtp';
 export * from './identidade-unificada';
 export * from './identidade-hmac';
 export * from './suporte';
+export * from './portal-excluir-empresa';
