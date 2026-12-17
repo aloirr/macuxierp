@@ -60,6 +60,8 @@ describe.skipIf(!PG_DISPONIVEL)('adaptador SQL do cadastros (PostgreSQL real)', 
     const f = await a.chamar('POST', '/filiais', { sessao: adm, corpo: filialValida() });
     expect(f.status).toBe(201);
     expect(f.corpo).toMatchObject({ cnpj: CNPJ_A, padrao: true, endereco: { municipio_ibge: '1302603' }, nfe_serie: 1 });
+    expect((await a.chamar('PATCH', `/filiais/${f.corpo.id}`, { sessao: adm, corpo: { external_id: '0101001' } }))).toMatchObject({ status: 200, corpo: { external_id: '0101001' } });
+    expect((await a.chamar('GET', '/filiais', { sessao: adm, consulta: { busca: '0101001' } })).corpo.itens.map((x: { id: string }) => x.id)).toEqual([f.corpo.id]);
     expect((await a.chamar('POST', '/filiais', { sessao: adm, corpo: filialValida({ padrao: false }) })).status).toBe(409); // índice único do banco
     const vend = await semearVendedorSql(app, A, { codigo: 'V1', nome: 'Ana', filial_id: f.corpo.id, usuario_id: adm.usuario_id });
     expect(vend.status).toBe(201);

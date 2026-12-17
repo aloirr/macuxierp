@@ -216,7 +216,7 @@ const mapaFilial: Mapa<Filial, FilialDados> = {
   tabela: 'cadastros.filial',
   colunas: ['cnpj', 'ie', 'razao_social', 'nome_fantasia', 'crt', ...ENDERECO, 'padrao', 'emissora', 'nfe_serie', 'nfe_numero_inicial', 'industrial_ipi', 'regime_pis_cofins', 'modalidade_frete_padrao'],
   expressoes: [N('minimo_cif_cents'), N('minimo_faturamento_cents')],
-  busca: ['razao_social', 'nome_fantasia', 'cnpj'],
+  busca: ['razao_social', 'nome_fantasia', 'cnpj', 'external_id'],
   padroesCriacao: { industrial_ipi: false, regime_pis_cofins: null, minimo_cif_cents: 0, minimo_faturamento_cents: 0, modalidade_frete_padrao: null },
   paraLinha: (d) => {
     const { endereco, ...resto } = d as Dict & { endereco?: Dict };

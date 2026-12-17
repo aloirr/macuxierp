@@ -8,7 +8,7 @@
 import type { Perfil } from '@macuxierp/platform-sdk';
 import { formatarDocumento } from '@macuxierp/platform-sdk/formatar';
 import { definirPaginaLista } from '@macuxierp/platform-sdk/listas';
-import { Filial, FilialAtualizacao, FilialDados, RegimePisCofins } from '../contracts';
+import { Filial, FilialAtualizacao, FilialDados, IdExternoValor, RegimePisCofins } from '../contracts';
 import { validarFilial } from '../domain';
 import { CAMPOS_ENDERECO, camposVisiveis, corpoDoPatch, enderecoDoFormulario, faltandoObrigatorios, opcoes, simNao, colunaSituacao, soDigitos, validarEnderecoTela, vazioParaNulo, type CampoEdicao, type Corpo, type Erros, type Modo, type Valores } from './edicao';
 
@@ -22,9 +22,13 @@ export type FilialResumo = Filial;
 export const ROTULO_CRT: Readonly<Record<FilialDados['crt'], string>> = { '1': 'Simples Nacional', '2': 'Simples Nacional (excesso de sublimite)', '3': 'Regime normal', '4': 'MEI' };
 export const ROTULO_REGIME_PIS_COFINS: Readonly<Record<RegimePisCofins, string>> = { cumulativo: 'Cumulativo', nao_cumulativo: 'Não cumulativo' };
 
+export const codigoDaFilial = (f: { external_id?: string | null; cnpj?: string }): string =>
+  f.external_id ?? (f.cnpj ? f.cnpj.replace(/\D/g, '').slice(8, 12) : '');
+
 export const paginaFiliais = definirPaginaLista({
   id: 'filiais', api: API_FILIAIS, item: Filial, busca: true, inativos: true,
   colunas: [
+    { id: 'external_id', titulo: 'Código', valor: (f) => codigoDaFilial(f) },
     { id: 'cnpj', titulo: 'CNPJ', valor: (f) => formatarDocumento(f.cnpj) },
     { id: 'razao_social', titulo: 'Razão social', valor: (f) => f.razao_social },
     { id: 'ie', titulo: 'IE', valor: (f) => f.ie ?? '' },
@@ -41,8 +45,9 @@ export const paginaFiliais = definirPaginaLista({
 });
 
 export const CAMPOS_FILIAL: readonly CampoEdicao[] = [
+  { nome: 'external_id', rotulo: 'Código', tipo: 'texto', colunas: 2 },
   { nome: 'cnpj', rotulo: 'CNPJ', tipo: 'texto', obrigatorio: true, soCriacao: true, colunas: 3 },
-  { nome: 'razao_social', rotulo: 'Razão social', tipo: 'texto', obrigatorio: true, colunas: 6 },
+  { nome: 'razao_social', rotulo: 'Razão social', tipo: 'texto', obrigatorio: true, colunas: 4 },
   { nome: 'nome_fantasia', rotulo: 'Nome fantasia', tipo: 'texto', colunas: 3 },
   // Sem o regime (CRT diferente de 3) a IE e o CRT tomam 6 colunas cada: a linha fecha em 12 sem buraco.
   { nome: 'ie', rotulo: 'Inscrição estadual', tipo: 'texto', colunas: 4, colunasSe: (v) => (v.crt === '3' ? 4 : 6) },
@@ -54,12 +59,19 @@ export const CAMPOS_FILIAL: readonly CampoEdicao[] = [
   ...CAMPOS_ENDERECO.map((c) => (c.nome === 'end_bairro' ? { ...c, colunas: 4 as const } : c.nome === 'end_municipio_ibge' ? { ...c, colunas: 6 as const } : c.nome === 'end_uf' ? { ...c, colunas: 2 as const } : c)),
 ];
 
-export const camposDaFilial = (perfil: Perfil, modo: Modo) => camposVisiveis(CAMPOS_FILIAL, perfil, modo);
+export const camposDaFilial = (perfil: Perfil, modo: Modo) =>
+  camposVisiveis(CAMPOS_FILIAL, perfil, modo).map((c) =>
+    modo === 'editar' && c.nome === 'razao_social'
+      ? { ...c, colunas: 6 as const }
+      : modo === 'editar' && c.nome === 'nome_fantasia'
+        ? { ...c, colunas: 4 as const }
+        : c,
+  );
 
 export function valoresDaFilial(f: FilialResumo): Valores {
   const e = f.endereco;
   return {
-    cnpj: formatarDocumento(f.cnpj), razao_social: f.razao_social, nome_fantasia: f.nome_fantasia ?? '', ie: f.ie ?? '', crt: f.crt, regime_pis_cofins: f.regime_pis_cofins ?? '',
+    external_id: f.external_id ?? '', cnpj: formatarDocumento(f.cnpj), razao_social: f.razao_social, nome_fantasia: f.nome_fantasia ?? '', ie: f.ie ?? '', crt: f.crt, regime_pis_cofins: f.regime_pis_cofins ?? '',
     end_cep: e.cep, end_logradouro: e.logradouro, end_numero: e.numero, end_complemento: e.complemento ?? '', end_bairro: e.bairro, end_municipio_ibge: e.municipio_ibge, end_uf: e.uf,
   };
 }
@@ -72,6 +84,8 @@ const CAMPO_DO_FORMULARIO: Readonly<Record<string, string>> = { municipio_ibge: 
 
 export function validarFilialTela(v: Valores, modo: Modo, perfil: Perfil): Erros {
   const e = faltandoObrigatorios(camposDaFilial(perfil, modo), v);
+  const ext = vazioParaNulo(v.external_id);
+  if (ext !== null && !IdExternoValor.safeParse(ext).success) e.external_id = `Informe um código válido (até ${IdExternoValor.maxLength} caracteres)`;
   if (modo === 'criar' && !e.cnpj && !FilialDados.shape.cnpj.safeParse(soDigitos(v.cnpj)).success) e.cnpj = 'Confira o CNPJ: ele não é válido';
   validarEnderecoTela(v, e);
   const crt = FilialDados.shape.crt.safeParse(v.crt);
@@ -89,6 +103,7 @@ export function validarFilialTela(v: Valores, modo: Modo, perfil: Perfil): Erros
 
 function corpoComum(v: Valores, modo: Modo): Corpo {
   const c: Corpo = {
+    external_id: vazioParaNulo(v.external_id),
     razao_social: (v.razao_social ?? '').trim(), nome_fantasia: vazioParaNulo(v.nome_fantasia), ie: vazioParaNulo(v.ie)?.toUpperCase() ?? null, crt: v.crt,
     regime_pis_cofins: regimeDoFormulario(v),
     endereco: enderecoDoFormulario(v),

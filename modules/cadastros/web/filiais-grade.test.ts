@@ -4,10 +4,10 @@ import { camposDaFilial } from './filiais';
 import type { Valores } from './edicao';
 
 /** Soma das colunas por linha na grade de 12 (a regra 11 do CLAUDE.md), com o que o formulário mostra para os valores dados. */
-function linhas(v: Valores): number[] {
+function linhas(v: Valores, modo: 'criar' | 'editar' = 'criar'): number[] {
   const out: number[] = [];
   let atual = 0;
-  for (const c of camposDaFilial('administrador', 'criar')) {
+  for (const c of camposDaFilial('administrador', modo)) {
     if (c.mostrarSe && !c.mostrarSe(v)) continue;
     const w = c.colunasSe ? c.colunasSe(v) : (c.colunas ?? 12);
     if (c.inicioLinha || atual + w > 12) { if (atual > 0) out.push(atual); atual = 0; }
@@ -25,9 +25,11 @@ describe('grade da filial (regra 11)', () => {
       expect(c(nome).colunasSe!({ crt: '3' })).toBe(4);
     }
   });
-  it('T-0152: com CRT 3 e com os demais, as três primeiras linhas da filial fecham em 12 colunas', () => {
-    expect(linhas({ crt: '3' }).slice(0, 3)).toEqual([12, 12, 12]);
-    expect(linhas({ crt: '1' }).slice(0, 3)).toEqual([12, 12, 12]);
+  it('T-0152: com CRT 3 e com os demais, todas as linhas da filial fecham em 12 colunas na criação (Código 2 + CNPJ 3 + Razão 4 + Fantasia 3) e na edição (Código 2 + Razão 6 + Fantasia 4)', () => {
+    expect(linhas({ crt: '3' }, 'criar')).toEqual([12, 12, 12, 12]);
+    expect(linhas({ crt: '1' }, 'criar')).toEqual([12, 12, 12, 12]);
+    expect(linhas({ crt: '3' }, 'editar')).toEqual([12, 12, 12, 12]);
+    expect(linhas({ crt: '1' }, 'editar')).toEqual([12, 12, 12, 12]);
   });
 });
 

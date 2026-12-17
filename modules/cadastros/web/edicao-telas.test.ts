@@ -5,6 +5,7 @@ import { PAGINAS_EDICAO, PAGINAS } from './paginas';
 import { camposDoCliente, corpoAlterarCliente, corpoCriarCliente, indicadorSugerido, paginaClientes, valoresDoCliente, validarCliente, type ClienteResumo } from './clientes';
 import { camposDoProduto, corpoAlterarProduto, corpoCriarProduto, paginaProdutos, valoresDoProduto, validarProduto } from './produtos';
 import { camposDaTabelaPreco, corpoAlterarTabelaPreco, corpoCriarTabelaPreco, paginaTabelasPreco, validarTabelaPreco, valoresDaTabelaPreco, type TabelaPrecoResumo } from './precos';
+import { IdExternoValor } from '../contracts';
 import { CAMPOS_FILIAL, camposDaFilial, corpoAlterarFilial, corpoCriarFilial, paginaFiliais, validarFilialTela, valoresDaFilial, type FilialResumo } from './filiais';
 import { avisosEnderecoTela, localizacaoDoFormulario, errosDaApi, soOQueMudou } from './edicao';
 
@@ -158,12 +159,21 @@ describe('telas de edição do cadastros (T-0088)', () => {
     // RN-CAD-03: município coerente com a UF.
     expect(tela({ end_uf: 'SP' }).end_municipio_ibge).toBeTruthy();
   });
-  it('filial: CNPJ só na criação (conferido pelo contrato); PATCH só com o que mudou, endereço inteiro quando muda', () => {
+  it('filial: Código na lista (external_id ou ordem do CNPJ), CNPJ só na criação e PATCH só com o que mudou', () => {
+    const colCodigo = paginaFiliais.colunas.find((c) => c.id === 'external_id')!;
+    expect(colCodigo.titulo).toBe('Código');
+    expect(colCodigo.valor(filial)).toBe('0001');
+    expect(colCodigo.valor({ ...filial, external_id: '0101001' })).toBe('0101001');
     const v = valoresDaFilial(filial);
+    expect(camposDaFilial('administrador', 'criar').some((c) => c.nome === 'external_id')).toBe(true);
+    expect(camposDaFilial('administrador', 'editar').some((c) => c.nome === 'external_id')).toBe(true);
     expect(camposDaFilial('administrador', 'editar').some((c) => c.nome === 'cnpj')).toBe(false);
     expect(validarFilialTela({ ...v, cnpj: '11.222.333/0001-82' }, 'criar', 'administrador').cnpj).toBeTruthy();
-    expect(corpoCriarFilial(v)).toMatchObject({ cnpj: '11222333000181', crt: '1', endereco: { uf: 'AM', cep: '69000000' } });
+    expect(validarFilialTela({ ...v, external_id: 'X'.repeat((IdExternoValor.maxLength ?? 255) + 1) }, 'criar', 'administrador').external_id).toBeTruthy();
+    expect(corpoCriarFilial(v)).toMatchObject({ cnpj: '11222333000181', crt: '1', external_id: null, endereco: { uf: 'AM', cep: '69000000' } });
+    expect(corpoCriarFilial({ ...v, external_id: ' 0101001 ' })).toMatchObject({ cnpj: '11222333000181', external_id: '0101001' });
     expect(corpoAlterarFilial(v, filial)).toBeNull();
+    expect(corpoAlterarFilial({ ...v, external_id: '0101001' }, filial)).toEqual({ external_id: '0101001' });
     expect(corpoAlterarFilial({ ...v, razao_social: 'Outra Ltda' }, filial)).toEqual({ razao_social: 'Outra Ltda' });
     // T-0152: editar o cadastro legal nunca troca a padrão, a emissão nem a série (o corpo não leva esses campos)
     const emissora = { ...filial, padrao: true, emissora: true, nfe_serie: 2, nfe_numero_inicial: 90, industrial_ipi: true };

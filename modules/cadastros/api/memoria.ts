@@ -195,7 +195,7 @@ export function repositoriosEmMemoria() {
       return unidades.linhas.filter((u) => ids.includes(u.pai as string) && !u.inativo).map((u) => ({ produto_id: u.pai as string, unidade: u.unidade as string, fator: u.fator as number }));
     },
   });
-  const colecaoFiliais = new ColecaoMemoria<{ id: string }, Record<string, unknown>>({ unicos: ['cnpj'], texto: ['razao_social'], padroes: { industrial_ipi: false, regime_pis_cofins: null } });
+  const colecaoFiliais = new ColecaoMemoria<{ id: string }, Record<string, unknown>>({ unicos: ['cnpj'], texto: ['razao_social', 'nome_fantasia', 'cnpj', 'external_id'], padroes: { industrial_ipi: false, regime_pis_cofins: null } });
   const inserirFilial = colecaoFiliais.inserir.bind(colecaoFiliais);
   const atualizarFilial = colecaoFiliais.atualizar.bind(colecaoFiliais);
   /** T-0096: a filial não tem coluna de localização (0061 só no cliente_endereco); a memória descarta como o SQL. */
