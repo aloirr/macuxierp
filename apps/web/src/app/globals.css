@@ -520,10 +520,16 @@ p.erro.erro-pagina { max-width: none; } /* alerta de página (Acesso): preenche 
 .sem-margem { margin: 0; }
 .faixa-erro.sem-margem { margin: 0; }
 
-/* Janela de confirmação (Zerar dados / Substituir tudo): rodapé fixo em coluna (bloqueio, botões); o aviso e o respiro do corpo vêm do Dialogo. */
+/* Janela de confirmação (Zerar dados / Substituir tudo / Excluir empresa): rodapé fixo em coluna (bloqueio, botões juntos à direita); o aviso e o respiro do corpo vêm do Dialogo. */
+[data-corpo-dialogo] .campo, [data-corpo-dialogo] .escolha-zerar { margin-bottom: 0; }
 .rodape-confirmar { flex: 1; display: grid; gap: 8px; min-width: 0; }
 .rodape-confirmar > * { margin: 0; }
-.acoes-confirmar { display: flex; gap: 8px; justify-content: space-between; }
+.acoes-confirmar { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+@media (max-width: 640px) {
+  [data-fundo-dialogo]:has(.acoes-confirmar) { --mx-medida-altura-campo: 44px; }
+  .acoes-confirmar button { min-height: 44px; }
+  .opcao-zerar { min-height: 44px; }
+}
 
 /* "Esqueci a senha": link em botão, sem aparência de botão */
 button.link { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
