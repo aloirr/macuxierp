@@ -310,7 +310,7 @@ export function ModalWebhooksDlq({
             salvarForm();
           }}
         >
-          <label className="campo campo-col-8">
+          <label className="campo campo-col-9">
             <span>URL de destino (HTTPS)<AsteriscoObrigatorio /></span>
             <input
               type="url"
@@ -330,7 +330,7 @@ export function ModalWebhooksDlq({
             )}
           </label>
 
-          <label className="campo campo-col-4">
+          <label className="campo campo-col-3">
             <span>Situação</span>
             <select
               name="ativo"

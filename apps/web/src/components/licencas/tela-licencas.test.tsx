@@ -12,12 +12,25 @@ import {
   type UsuarioResumoLicenca,
 } from './modelo-licencas';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+const routerPushMock = vi.hoisted(() => vi.fn());
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: routerPushMock, refresh: vi.fn() }) }));
 vi.mock('@/lib/acoes-cliente', () => ({
   alterarModulosAcao: vi.fn(),
   trocarPlanoAcao: vi.fn(),
   alterarAssinaturaBkoAcao: vi.fn(),
 }));
+
+const acoesCapturadas = vi.hoisted(() => [] as { rotulo: string; aoAcionar: () => void }[]);
+vi.mock('@macuxierp/ui', async (orig) => {
+  const real = await orig<typeof import('@macuxierp/ui')>();
+  return {
+    ...real,
+    MenuAcoes: (props: Parameters<typeof real.MenuAcoes>[0]) => {
+      for (const a of props.acoes) acoesCapturadas.push({ rotulo: a.rotulo, aoAcionar: a.aoAcionar });
+      return real.MenuAcoes(props);
+    },
+  };
+});
 
 import { TelaLicencas } from './tela-licencas';
 
@@ -314,5 +327,33 @@ describe('TelaLicencas: Nova Tela Comercial (Superadmin e BKO) + Retrocompatibil
     expect(html).toContain('<span class="selo selo-inativo">Inativa</span>');
     expect(html).toContain('Para alterar módulos ou trocar de plano, fale com a Macuxi.');
     expect(html).not.toContain('>Salvar alterações<');
+  });
+
+  it('Superadmin em Licenças: Gerenciar usuários navega para /acesso/usuarios da empresa ativa (e filiais/integração para suas rotas canônicas)', () => {
+    acoesCapturadas.length = 0;
+    routerPushMock.mockClear();
+    renderToStaticMarkup(
+      <TelaLicencas
+        modo="plataforma"
+        empresaId={ASSINATURA_ESSENCIAL.tenant_id}
+        empresaNome="Distribuidora Amazônia"
+        empresaCodigo="EX0104"
+        fuso="America/Manaus"
+        editavel
+        modulosSalvos={MODULOS_SALVOS}
+        usuarios={USUARIOS}
+        deps={DEPS}
+        planosAtivos
+        assinatura={ASSINATURA_ESSENCIAL}
+        planos={[PLANO_ESSENCIAL_V2]}
+      />,
+    );
+    const emp = ASSINATURA_ESSENCIAL.tenant_id;
+    acoesCapturadas.find((a) => a.rotulo === 'Gerenciar usuários')?.aoAcionar();
+    expect(routerPushMock).toHaveBeenLastCalledWith(`/plataforma/sessao/empresa/${emp}?destino=%2Facesso%2Fusuarios`);
+    acoesCapturadas.find((a) => a.rotulo === 'Gerenciar filiais')?.aoAcionar();
+    expect(routerPushMock).toHaveBeenLastCalledWith(`/plataforma/sessao/empresa/${emp}?destino=%2Fcadastros%2Ffiliais`);
+    acoesCapturadas.find((a) => a.rotulo === 'Gerenciar integrações')?.aoAcionar();
+    expect(routerPushMock).toHaveBeenLastCalledWith(`/plataforma/sessao/empresa/${emp}?destino=%2Fempresa%2Fintegracao%3Faba%3Dapi`);
   });
 });

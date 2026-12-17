@@ -58,12 +58,14 @@ describe('formulário da ficha (RN-CORE-16)', () => {
     expect(e).not.toHaveProperty('consultado_em');
     expect(entradaDoForm({ ...f, email: ' Novo@Exemplo.Invalid ', telefone: '(92) 99999-0000' }, 'receita', '2026-11-27T16:00:00.000Z')).toMatchObject({ email: 'novo@exemplo.invalid', telefone: '92999990000', origem: 'receita', consultado_em: '2026-11-27T16:00:00.000Z' });
   });
-  it('validação pelo contrato do core (EdicaoFicha): erro por campo, com o formato e sem o valor digitado', () => {
+  it('validação pelo contrato do core (EdicaoFicha) e Número obrigatório: erro por campo, com o formato e sem o valor digitado', () => {
     expect(validarFicha(formDaFicha(ficha, null), 'manual').ok).toBe(true);
-    const r = validarFicha({ ...formDaFicha(ficha, null), razao_social: 'X', cep: '690', municipio_ibge: '13', uf: 'AMA', ie: '12A', cnae_principal: '47', email: 'nao-e-email', telefone: '123' }, 'manual');
+    const semNumero = validarFicha({ ...formDaFicha(ficha, null), numero: '   ' }, 'manual');
+    expect(semNumero).toEqual({ ok: false, campos: { numero: 'Informe o número do endereço (ou S/N).' } });
+    const r = validarFicha({ ...formDaFicha(ficha, null), razao_social: 'X', numero: '', cep: '690', municipio_ibge: '13', uf: 'AMA', ie: '12A', cnae_principal: '47', email: 'nao-e-email', telefone: '123' }, 'manual');
     expect(r.ok).toBe(false);
     if (r.ok) return;
-    expect(Object.keys(r.campos).sort()).toEqual(['cep', 'cnae_principal', 'email', 'ie', 'municipio_ibge', 'razao_social', 'telefone', 'uf']);
+    expect(Object.keys(r.campos).sort()).toEqual(['cep', 'cnae_principal', 'email', 'ie', 'municipio_ibge', 'numero', 'razao_social', 'telefone', 'uf']);
     expect(JSON.stringify(r.campos)).not.toContain('nao-e-email');
   });
   it('textos do retorno: só os rótulos dos campos, nunca valores', () => {

@@ -25,6 +25,12 @@
   font-family: var(--mx-fonte-codigo);
 }
 
+.campo input.mono-rest {
+  font-family: var(--mx-fonte-codigo);
+  font-size: var(--mx-tamanho-pequeno);
+  min-width: 0;
+}
+
 .formulario > .campo.campo-col-7 {
   grid-column: span 7;
 }
@@ -491,6 +497,15 @@ table.tabela-permissoes {
   color: var(--mx-cor-grafite);
   cursor: pointer;
   min-width: 0;
+}
+
+.formulario .evento-check input.mx-checkbox,
+.evento-check input.mx-checkbox {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border-radius: 3px;
 }
 
 .evento-check span {

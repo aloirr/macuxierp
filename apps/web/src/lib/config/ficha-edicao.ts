@@ -240,6 +240,7 @@ export function entradaDoForm(f: FormFicha, origem: 'manual' | 'receita', consul
 /** Texto do erro de cada campo (o formato que o contrato exige, sem repetir o valor digitado). */
 const ERRO_CAMPO: Partial<Record<CampoFicha, string>> = {
   razao_social: `Informe a razão social (de 2 a ${M.razao} caracteres).`,
+  numero: 'Informe o número do endereço (ou S/N).',
   ie: 'Use só números ou ISENTO (até 14).',
   cep: 'O CEP tem 8 números.',
   municipio_ibge: 'O código IBGE tem 7 números.',
@@ -258,12 +259,16 @@ type ValidacaoFicha = { ok: true; edicao: EdicaoFicha } | { ok: false; campos: P
 /** Valida o formulário com o contrato do core (`EdicaoFicha`); o erro fica junto de cada campo. A API revalida. */
 export function validarFicha(f: FormFicha, origem: 'manual' | 'receita', consultadoEm?: string): ValidacaoFicha {
   const r = EdicaoFicha.safeParse(entradaDoForm(f, origem, consultadoEm));
-  if (r.success) return { ok: true, edicao: r.data };
+  const faltaNumero = f.numero.trim().length === 0;
+  if (r.success && !faltaNumero) return { ok: true, edicao: r.data };
   const campos: Partial<Record<CampoFicha, string>> = {};
-  for (const i of r.error.issues) {
-    const c = String(i.path[0] ?? '');
-    if ((CAMPOS_FICHA as readonly string[]).includes(c) && !campos[c as CampoFicha]) campos[c as CampoFicha] = erroDoCampo(c);
+  if (!r.success) {
+    for (const i of r.error.issues) {
+      const c = String(i.path[0] ?? '');
+      if ((CAMPOS_FICHA as readonly string[]).includes(c) && !campos[c as CampoFicha]) campos[c as CampoFicha] = erroDoCampo(c);
+    }
   }
+  if (faltaNumero && !campos.numero) campos.numero = erroDoCampo('numero');
   return { ok: false, campos };
 }
 

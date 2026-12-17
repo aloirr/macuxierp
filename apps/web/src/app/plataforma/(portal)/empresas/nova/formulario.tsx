@@ -229,6 +229,7 @@ export function FormularioEmpresa({
         };
       });
       limparCampoErro('razao_social', 'uf', 'cep', 'municipio_ibge', 'slug_subdominio');
+      if (d.numero?.trim()) limparCampoErro('numero');
       setAvisoReceita(
         d.situacao_cadastral
           ? `Dados preenchidos pela Receita (${d.situacao_cadastral}).`
@@ -791,13 +792,28 @@ export function FormularioEmpresa({
           </label>
 
           <label className="campo campo-col-2">
-            <span>Número</span>
+            <span>
+              Número
+              <AsteriscoObrigatorio />
+            </span>
             <input
               name="numero"
               maxLength={20}
+              required
+              aria-required="true"
+              aria-invalid={campos.numero ? true : undefined}
+              aria-describedby={campos.numero ? 'erro-ne-numero' : undefined}
               value={s.numero}
-              onChange={(e) => setS((atual) => ({ ...atual, numero: e.target.value }))}
+              onChange={(e) => {
+                setS((atual) => ({ ...atual, numero: e.target.value }));
+                limparCampoErro('numero');
+              }}
             />
+            {campos.numero && (
+              <span id="erro-ne-numero" className="erro-campo">
+                {campos.numero}
+              </span>
+            )}
           </label>
 
           <label className="campo campo-col-2">

@@ -337,8 +337,9 @@ describe('T-0168 Fase 4: Modais Nova integração, Chave gerada, Endpoints e Web
     expect(hCarregando).toMatch(/<button[^>]*disabled=""[^>]*>↻ Atualizar<\/button>/);
   });
 
-  it('integracoes-rest.css segue tokens @macuxierp/ui e Simulação Enxuta v4 (tabela Modelo 1, sem cor literal, alvo 44px no mobile)', () => {
+  it('integracoes-rest.css segue tokens @macuxierp/ui e Simulação Enxuta v4 (tabela Modelo 1, sem cor literal, alvo 44px no mobile e campos HTTPS amplos/legíveis)', () => {
     const css = readFileSync(join(__dirname, 'integracoes-rest.css'), 'utf8');
+    const globalsCss = readFileSync(join(__dirname, '../../../globals.css'), 'utf8');
     expect(css).not.toMatch(/rgba?\(/);
     expect(css).not.toMatch(/outline:\s*none/);
     expect(css).not.toContain('ui-monospace');
@@ -348,6 +349,9 @@ describe('T-0168 Fase 4: Modais Nova integração, Chave gerada, Endpoints e Web
     expect(css).toContain('.rodape-modal-endpoints');
     expect(css).toContain('var(--mx-cor-ativo-fundo)');
     expect(css).toContain('var(--mx-cor-ativo-texto)');
+    expect(css).toMatch(/\.campo input\.mono-rest\s*\{[^}]*font-family:\s*var\(--mx-fonte-codigo\);[^}]*font-size:\s*var\(--mx-tamanho-pequeno\);/s);
+    expect(css).toMatch(/\.evento-check input\.mx-checkbox\s*\{[^}]*width:\s*16px;/s);
+    expect(globalsCss).toContain('.formulario > .campo.campo-col-9 { grid-column: span 9; }');
     expect(css).toMatch(/@media \(max-width: 640px\)\s*\{\s*\.formulario > \.campo\.campo-col-7\s*\{\s*grid-column: 1 \/ -1;/);
     expect(css).toContain('min-height: 44px');
     expect(css).toContain('flex: 1 1 100%');

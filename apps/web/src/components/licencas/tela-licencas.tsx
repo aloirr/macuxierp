@@ -252,11 +252,15 @@ export function TelaLicencas(props: PropsTelaLicencas) {
     });
   };
 
+  const navegarPlataformaEmpresa = (empresaId: string, destino: string) => {
+    router.push(`/plataforma/sessao/empresa/${encodeURIComponent(empresaId)}?destino=${encodeURIComponent(destino)}`);
+  };
+
   const navegarGerenciar = (alvo: LinhaLicencaComercial['alvoGerenciar']) => {
     if (props.modo === 'plataforma') {
-      if (alvo === 'usuarios') router.push(`/plataforma/empresas/${props.empresaId}#usuarios`);
-      else if (alvo === 'filiais') router.push(`/plataforma/empresas/${props.empresaId}#filiais`);
-      else router.push('/plataforma/integracao');
+      if (alvo === 'usuarios') navegarPlataformaEmpresa(props.empresaId, '/acesso/usuarios');
+      else if (alvo === 'filiais') navegarPlataformaEmpresa(props.empresaId, '/cadastros/filiais');
+      else navegarPlataformaEmpresa(props.empresaId, '/empresa/integracao?aba=api');
     } else {
       if (alvo === 'usuarios') router.push('/acesso/usuarios');
       else if (alvo === 'filiais') router.push('/cadastros/filiais');
@@ -302,7 +306,7 @@ export function TelaLicencas(props: PropsTelaLicencas) {
       acoes.push({
         chave: 'usuarios',
         rotulo: 'Ver usuários',
-        aoAcionar: () => router.push(`/plataforma/empresas/${props.empresaId}#usuarios`),
+        aoAcionar: () => navegarPlataformaEmpresa(props.empresaId, '/acesso/usuarios'),
       });
       if (props.planosAtivos && props.editavel && planosLista.length > 0) {
         acoes.push({

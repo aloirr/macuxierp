@@ -315,7 +315,7 @@ const TABELA = formularios({
 });
 
 export const LISTA_FILIAIS = listaDe(paginaFiliais, {
-  rotuloBusca: 'Razão social ou CNPJ', tipos: { nfe_serie: 'numero', inativo: 'status' }, rota: ROTA_FILIAL, rotuloLinha: 'Abrir filial', campoRotulo: 'razao_social',
+  rotuloBusca: 'Código, razão social ou CNPJ', tipos: { nfe_serie: 'numero', inativo: 'status' }, rota: ROTA_FILIAL, rotuloLinha: 'Abrir filial', campoRotulo: 'razao_social',
   novo: { rota: ROTA_FILIAL_NOVA, rotulo: 'Nova filial', criar: 'cadastros.filial.editar' },
   cadastro: { api: API_FILIAIS, formularioNovo: FILIAL.novo, janela: { nome: 'filial', salvo: 'Filial salva.' }, excluir: { titulo: tituloExcluir('a filial', 'razao_social') } },
 });

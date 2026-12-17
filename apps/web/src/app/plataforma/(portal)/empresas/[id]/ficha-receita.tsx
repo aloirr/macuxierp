@@ -103,7 +103,7 @@ function Campo({
   classeLinha?: string;
 }) {
   const id = `ficha-${def.campo}`;
-  const obrigatorio = def.campo === 'razao_social';
+  const obrigatorio = def.campo === 'razao_social' || def.campo === 'numero';
   const comum = {
     id,
     name: def.campo,

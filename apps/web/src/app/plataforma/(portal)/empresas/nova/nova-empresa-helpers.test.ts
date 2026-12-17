@@ -84,10 +84,10 @@ describe('T-0240: regras puras do assistente Nova empresa (ERP)', () => {
     expect(visiveis.map((p) => p.codigo)).toEqual(['essencial', 'combo_fdv']);
   });
 
-  it('valida Etapa 1 incluindo CNPJ DV, subdomínio reservado/inválido, IE, CNAE, CEP, IBGE, e-mail e telefone', () => {
+  it('valida Etapa 1 incluindo CNPJ DV, subdomínio reservado/inválido, Número obrigatório, IE, CNAE, CEP, IBGE, e-mail e telefone', () => {
     const s = criarEstadoInicialNovaEmpresa([PLANO_ESSENCIAL, PLANO_COMBO]);
     expect(Object.keys(validarEtapa1NovaEmpresa(s))).toEqual(
-      expect.arrayContaining(['cnpj', 'razao_social', 'slug_subdominio']),
+      expect.arrayContaining(['cnpj', 'razao_social', 'slug_subdominio', 'numero']),
     );
 
     const invalidos = validarEtapa1NovaEmpresa({
@@ -95,6 +95,7 @@ describe('T-0240: regras puras do assistente Nova empresa (ERP)', () => {
       cnpj: '11.222.333/0001-99',
       razao_social: 'A',
       slug_subdominio: 'mail',
+      numero: '   ',
       ie: '1',
       cnae_principal: '1234',
       cep: '69050',
@@ -106,6 +107,7 @@ describe('T-0240: regras puras do assistente Nova empresa (ERP)', () => {
     expect(invalidos.cnpj).toBeTruthy();
     expect(invalidos.razao_social).toBeTruthy();
     expect(invalidos.slug_subdominio).toContain('reservado');
+    expect(invalidos.numero).toContain('número do endereço');
     expect(invalidos.ie).toBeTruthy();
     expect(invalidos.cnae_principal).toBeTruthy();
     expect(invalidos.cep).toBeTruthy();
@@ -119,6 +121,7 @@ describe('T-0240: regras puras do assistente Nova empresa (ERP)', () => {
       cnpj: '11.222.333/0001-81',
       razao_social: 'DISTRIBUIDORA NORTE LTDA',
       slug_subdominio: 'a',
+      numero: '100',
     });
     expect(subFormatoInvalido.slug_subdominio).toContain('2 a 32');
 
@@ -127,6 +130,7 @@ describe('T-0240: regras puras do assistente Nova empresa (ERP)', () => {
       cnpj: '11.222.333/0001-81',
       razao_social: 'DISTRIBUIDORA NORTE LTDA',
       slug_subdominio: 'norte-pecas',
+      numero: '100',
       ie: '041234567',
       cnae_principal: '4530701',
       cep: '69050-001',
@@ -142,6 +146,7 @@ describe('T-0240: regras puras do assistente Nova empresa (ERP)', () => {
       cnpj: '11.222.333/0001-81',
       razao_social: 'DISTRIBUIDORA NORTE LTDA',
       slug_subdominio: 'norte-pecas',
+      numero: 'S/N',
       ie_isento: true,
       ie: 'ISENTO',
     });

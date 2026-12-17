@@ -315,6 +315,12 @@ export function validarEtapa1NovaEmpresa(s: EstadoNovaEmpresaErp): Record<string
   if (cepDig && cepDig.length !== 8) {
     erros.cep = 'CEP deve ter 8 dígitos.';
   }
+  const numero = s.numero.trim();
+  if (!numero) {
+    erros.numero = 'Informe o número do endereço (ou S/N).';
+  } else if (numero.length > 20) {
+    erros.numero = 'Número deve ter até 20 caracteres.';
+  }
   const ibgeDig = s.municipio_ibge.replace(/\D/g, '');
   if (ibgeDig && ibgeDig.length !== 7) {
     erros.municipio_ibge = 'Código IBGE deve ter 7 dígitos.';

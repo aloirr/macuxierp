@@ -41,6 +41,15 @@ describe('Fase ERP-1D: /plataforma/empresas/[id] ativa empresa via Route Handler
     ).rejects.toThrow(`NEXT_REDIRECT:/plataforma/sessao/empresa/${EMP_ID}?destino=%2Fempresa%2Fintegracao%3Faba%3Dapi`);
   });
 
+  it('redireciona ?aba=usuarios para ativar empresa e abrir /acesso/usuarios e ?aba=filiais para /cadastros/filiais', async () => {
+    await expect(
+      Empresa({ params: Promise.resolve({ id: EMP_ID }), searchParams: Promise.resolve({ aba: 'usuarios' }) }),
+    ).rejects.toThrow(`NEXT_REDIRECT:/plataforma/sessao/empresa/${EMP_ID}?destino=%2Facesso%2Fusuarios`);
+    await expect(
+      Empresa({ params: Promise.resolve({ id: EMP_ID }), searchParams: Promise.resolve({ aba: 'filiais' }) }),
+    ).rejects.toThrow(`NEXT_REDIRECT:/plataforma/sessao/empresa/${EMP_ID}?destino=%2Fcadastros%2Ffiliais`);
+  });
+
   it('com id inválido (não UUID), volta para /plataforma', async () => {
     await expect(
       Empresa({ params: Promise.resolve({ id: 'invalido' }), searchParams: Promise.resolve({}) }),

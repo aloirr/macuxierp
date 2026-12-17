@@ -111,10 +111,12 @@ describe('Ficha da Receita editável na aba Empresa (Simulação Enxuta v4 — R
     expect(h).not.toContain('Situação na Receita');
   });
 
-  it('rótulo de campo com classe própria (destaque), asterisco obrigatório em Razão social e ligado ao campo pelo id', () => {
+  it('rótulo de campo com classe própria (destaque), asterisco obrigatório em Razão social e Número e ligado ao campo pelo id', () => {
     const h = render();
     expect(h).toMatch(/<label for="ficha-razao_social" class="rotulo-campo">Razão social<span class="mx-obrigatorio-ast" aria-hidden="true">\*?<\/span><\/label>/);
     expect(h).toMatch(/id="ficha-razao_social"[^>]*required=""/);
+    expect(h).toMatch(/<label for="ficha-numero" class="rotulo-campo">Número<span class="mx-obrigatorio-ast" aria-hidden="true">\*?<\/span><\/label>/);
+    expect(h).toMatch(/id="ficha-numero"[^>]*required=""/);
   });
 
   it('36 A: um retorno por ação: o da prévia da Receita antes dos campos; o do "Salvar", depois da barra de botões', () => {

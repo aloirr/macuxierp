@@ -10,9 +10,15 @@ import { COOKIE_ACESSO, COOKIE_FILIAL, destinoSeguro, opcoesAcessoComTtl, temRef
 import { UUID_COMPLETO } from '@/lib/uuid';
 
 const DESTINO_PADRAO = '/empresa/dados-cadastrais';
-const DESTINOS_PERMITIDOS = ['/empresa/dados-cadastrais', '/empresa/integracao', '/empresa/licencas'] as const;
+const DESTINOS_PERMITIDOS = [
+  '/empresa/dados-cadastrais',
+  '/empresa/integracao',
+  '/empresa/licencas',
+  '/acesso/usuarios',
+  '/cadastros/filiais',
+] as const;
 
-/** Aceita apenas caminhos canônicos de Empresa (com query opcional, ex.: `?aba=api` ou `?criada=1`), evitando redirect aberto. */
+/** Aceita apenas caminhos canônicos da empresa no BKO (com query opcional, ex.: `?aba=api` ou `?criada=1`), evitando redirect aberto. */
 export function destinoEmpresaSeguro(raw: string | null | undefined): string {
   const seguro = destinoSeguro(raw);
   const caminho = seguro.split(/[?#]/)[0] ?? '';
@@ -23,7 +29,7 @@ export function destinoEmpresaSeguro(raw: string | null | undefined): string {
  * Route Handler de troca de empresa ativa via URL (Fase ERP-1D):
  * persiste `empresa_ativa = id` na API de plataforma, emite novo `mx_acesso` efêmero para o Superadmin
  * (limpando `mx_filial` anterior) e redireciona para a tela canônica do BKO (`/empresa/dados-cadastrais`,
- * `/empresa/integracao?aba=api` ou `/empresa/licencas`).
+ * `/empresa/integracao?aba=api`, `/empresa/licencas`, `/acesso/usuarios` ou `/cadastros/filiais`).
  */
 export async function GET(req: NextRequest, contextoRota: { params: Promise<{ id: string }> }) {
   const { id } = await contextoRota.params;
