@@ -136,6 +136,8 @@ export const ACOES_PLATAFORMA = [
   'plataforma.contas.ver',
   'plataforma.contas.editar',
   'plataforma.contas.inativar',
+  // Migração 0160: exclusão permanente de empresa de homologação/teste com trava fiscal rígida (Regra 7)
+  'plataforma.empresa.excluir',
 ] as const;
 export type AcaoPlataforma = (typeof ACOES_PLATAFORMA)[number];
 
@@ -230,6 +232,7 @@ export const ASSUNTO_DA_ACAO_PLATAFORMA: Readonly<Record<AcaoPlataforma, ParPerm
   'plataforma.contas.ver': { assunto: 'usuarios_clientes', verbo: 'ver' },
   'plataforma.contas.editar': { assunto: 'usuarios_clientes', verbo: 'editar' },
   'plataforma.contas.inativar': { assunto: 'usuarios_clientes', verbo: 'inativar' },
+  'plataforma.empresa.excluir': { assunto: 'empresas', verbo: 'inativar' },
 });
 
 /**
