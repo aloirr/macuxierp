@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import type { Plano } from '@macuxierp/platform-sdk';
+import { permiteParPlataforma, type Plano } from '@macuxierp/platform-sdk';
 import { lerEmpresa, lerSituacaoCnpj, listarEmpresas, listarPlanosPlataforma } from '@/lib/config/api';
 import { CodigoDoErro } from '@/components/codigo-do-erro';
 import { ConfigIndisponivel, ConfigNaoAutenticado } from '@/lib/config/erros';
@@ -48,6 +48,9 @@ export default async function Empresas({ searchParams }: { searchParams: Promise
     planos = [];
   }
   const podeUsarPiloto = eu.superadmin.perfil === 'superadmin';
+  const podeInativarEmpresa = eu.superadmin.perfil
+    ? permiteParPlataforma(eu.superadmin.perfil, { assunto: 'empresas', verbo: 'inativar' }, eu.matriz)
+    : false;
 
   // ERP-UI-06: leitura isolada para `?editar=<id>` direto na URL, apenas com `mx_config` (sem trocar empresa ativa).
   let editarInicial: EmpresaPlataformaAberta | null = null;
@@ -78,6 +81,7 @@ export default async function Empresas({ searchParams }: { searchParams: Promise
       busca={busca}
       planos={planos}
       podeUsarPiloto={podeUsarPiloto}
+      podeInativarEmpresa={podeInativarEmpresa}
       novoInicial={novo}
       editarInicialId={editarId}
       editarInicial={editarInicial}

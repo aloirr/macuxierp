@@ -23,6 +23,8 @@ import {
 import { AVISO_SENHA_ENVIADA } from '@/lib/usuarios-textos';
 import { ROTULO_NOVO } from '@/lib/descritor/cadastro';
 import type { EmpresaPlataformaAberta } from './empresas/acoes';
+import { DialogoExcluirEmpresa } from './empresas/dialogo-excluir-empresa';
+import { DialogoZerarEmpresa } from './empresas/dialogo-zerar-empresa';
 import { JanelaCriarEmpresa, JanelaEditarEmpresa } from './empresas/janela-empresa';
 import { SeloSituacao } from './selo-situacao';
 
@@ -66,6 +68,7 @@ export interface PropsListaEmpresas {
   busca?: string;
   planos?: readonly Plano[];
   podeUsarPiloto?: boolean;
+  podeInativarEmpresa?: boolean;
   novoInicial?: boolean;
   editarInicialId?: string | null;
   editarInicial?: EmpresaPlataformaAberta | null;
@@ -90,6 +93,7 @@ export function ListaEmpresas({
   busca = '',
   planos = [],
   podeUsarPiloto = false,
+  podeInativarEmpresa = true,
   novoInicial = false,
   editarInicialId = null,
   editarInicial = null,
@@ -235,7 +239,7 @@ export function ListaEmpresas({
       id: 'acoes',
       titulo: 'Ações', // só para o leitor de tela (.cabeca-acoes-so-leitor); o botão da linha diz "Ações de <empresa>"
       celula: (e) => {
-        const itensBase = itensAcaoEmpresa(e).map((i) => ({
+        const itensBase = itensAcaoEmpresa(e, podeInativarEmpresa).map((i) => ({
           chave: i.chave,
           rotulo: i.rotulo,
           perigo: i.perigo,
@@ -351,7 +355,7 @@ export function ListaEmpresas({
         aoCancelar={() => setPedido(null)}
       />
     )}
-    {pedido && pedido.chave !== 'redefinir_senha' && (
+    {pedido && (pedido.chave === 'suspender' || pedido.chave === 'reativar') && (
       <DialogoMotivo
         titulo={`${pedido.chave === 'suspender' ? 'Suspender' : 'Reativar'} ${pedido.empresa.nome}?`}
         textoObrigatorio
@@ -363,6 +367,31 @@ export function ListaEmpresas({
         destrutivo={pedido.chave === 'suspender'}
         aoConfirmar={(r) => executar(pedido, r.texto.trim())}
         aoCancelar={() => setPedido(null)}
+      />
+    )}
+    {pedido && pedido.chave === 'zerar_dados' && (
+      <DialogoZerarEmpresa
+        empresa={pedido.empresa}
+        aoFechar={() => setPedido(null)}
+        aoConcluir={(mensagem) => {
+          setPedido(null);
+          mostrar(resultadoSucesso(mensagem));
+          router.refresh();
+        }}
+      />
+    )}
+    {pedido && pedido.chave === 'excluir_empresa' && (
+      <DialogoExcluirEmpresa
+        empresa={pedido.empresa}
+        aoFechar={() => setPedido(null)}
+        aoExcluir={() => {
+          const excluida = pedido.empresa;
+          setPedido(null);
+          setLinhas((atuais) => atuais.filter((e) => e.id !== excluida.id));
+          setDestaque((atual) => (atual?.id === excluida.id ? null : atual));
+          mostrar(resultadoSucesso(`Empresa ${excluida.nome} excluída.`));
+          router.refresh();
+        }}
       />
     )}
     </>

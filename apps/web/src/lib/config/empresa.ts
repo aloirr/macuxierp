@@ -57,17 +57,25 @@ export async function lerApoio<T>(ler: () => Promise<T>): Promise<{ valor: T | n
 /** "Macuxi FDV" da lista: `tem_fdv` ausente (API ou contrato anteriores à 0080) vale falso (T-0134). */
 export const temFdv = (e: { tem_fdv?: boolean }): boolean => e.tem_fdv === true;
 
-export type ChaveAcaoEmpresa = 'suspender' | 'reativar' | 'redefinir_senha';
+export type ChaveAcaoEmpresa = 'suspender' | 'reativar' | 'redefinir_senha' | 'zerar_dados' | 'excluir_empresa';
 export interface ItemAcaoEmpresa { chave: ChaveAcaoEmpresa; rotulo: string; perigo?: boolean }
 
 /**
  * "Ações ▾" da linha da lista (T-0134; o "Editar" à vista abre a ficha). Reativar ou Redefinir senha do administrador (só com 1º
- * administrador) primeiro; Suspender, com `perigo`, sempre por último (T-0147). Encerrada não muda. Lista vazia: a linha fica sem o menu.
+ * administrador) primeiro; ações destrutivas (`perigo`: Suspender, Zerar dados, Excluir empresa) sempre por último (T-0147).
+ * Encerrada não muda. Lista vazia: a linha fica sem o menu.
  */
-export function itensAcaoEmpresa(e: Pick<EmpresaPlataforma, 'situacao' | 'primeiro_admin'>): ItemAcaoEmpresa[] {
+export function itensAcaoEmpresa(
+  e: Pick<EmpresaPlataforma, 'situacao' | 'primeiro_admin'>,
+  podeInativar = true,
+): ItemAcaoEmpresa[] {
   const itens: ItemAcaoEmpresa[] = [];
-  if (e.situacao === 'suspenso') itens.push({ chave: 'reativar', rotulo: 'Reativar' });
+  if (podeInativar && e.situacao === 'suspenso') itens.push({ chave: 'reativar', rotulo: 'Reativar' });
   if (e.situacao !== 'encerrado' && e.primeiro_admin) itens.push({ chave: 'redefinir_senha', rotulo: 'Redefinir senha do administrador' });
-  if (e.situacao === 'ativo') itens.push({ chave: 'suspender', rotulo: 'Suspender', perigo: true });
+  if (podeInativar && e.situacao === 'ativo') itens.push({ chave: 'suspender', rotulo: 'Suspender', perigo: true });
+  if (podeInativar && e.situacao !== 'encerrado') {
+    itens.push({ chave: 'zerar_dados', rotulo: 'Zerar dados', perigo: true });
+    itens.push({ chave: 'excluir_empresa', rotulo: 'Excluir empresa', perigo: true });
+  }
   return itens;
 }
