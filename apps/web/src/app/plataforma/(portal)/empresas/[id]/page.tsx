@@ -23,11 +23,15 @@ export default async function Empresa({
   if (!UUID_COMPLETO.test(id)) redirect('/plataforma');
 
   const destino =
-    aba === 'integracao' || aba === 'dados' || aba === 'cargas'
-      ? '/empresa/integracao?aba=api'
-      : criada === '1'
-        ? '/empresa/dados-cadastrais?criada=1'
-        : '/empresa/dados-cadastrais';
+    aba === 'usuarios'
+      ? '/acesso/usuarios'
+      : aba === 'filiais'
+        ? '/cadastros/filiais'
+        : aba === 'integracao' || aba === 'dados' || aba === 'cargas'
+          ? '/empresa/integracao?aba=api'
+          : criada === '1'
+            ? '/empresa/dados-cadastrais?criada=1'
+            : '/empresa/dados-cadastrais';
 
   redirect(`/plataforma/sessao/empresa/${encodeURIComponent(id)}?destino=${encodeURIComponent(destino)}`);
 }

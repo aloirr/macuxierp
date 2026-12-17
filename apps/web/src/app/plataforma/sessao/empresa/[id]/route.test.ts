@@ -68,10 +68,12 @@ describe('Fase ERP-1D: Route Handler /plataforma/sessao/empresa/[id]', () => {
     expect(mocks.definirEmpresaAtivaPlataforma).not.toHaveBeenCalled();
   });
 
-  it('destinoEmpresaSeguro aceita apenas rotas canônicas de Empresa e recusa redirect aberto', () => {
+  it('destinoEmpresaSeguro aceita apenas rotas canônicas da empresa no BKO e recusa redirect aberto', () => {
     expect(destinoEmpresaSeguro('/empresa/dados-cadastrais?criada=1')).toBe('/empresa/dados-cadastrais?criada=1');
     expect(destinoEmpresaSeguro('/empresa/integracao?aba=api')).toBe('/empresa/integracao?aba=api');
     expect(destinoEmpresaSeguro('/empresa/licencas')).toBe('/empresa/licencas');
+    expect(destinoEmpresaSeguro('/acesso/usuarios')).toBe('/acesso/usuarios');
+    expect(destinoEmpresaSeguro('/cadastros/filiais')).toBe('/cadastros/filiais');
     expect(destinoEmpresaSeguro('https://evil.com')).toBe('/empresa/dados-cadastrais');
     expect(destinoEmpresaSeguro('//evil.com')).toBe('/empresa/dados-cadastrais');
     expect(destinoEmpresaSeguro('/outro/caminho')).toBe('/empresa/dados-cadastrais');
